@@ -38,19 +38,27 @@ class ChatHandoverService:
     def __init__(self, container: AppContainer) -> None:
         self._c = container
 
-    def _get_authorized_thread(self, thread_id: str, actor_user_id: str, actor_role: str) -> dict[str, Any]:
+    def _get_authorized_thread(
+        self, thread_id: str, actor_user_id: str, actor_role: str
+    ) -> dict[str, Any]:
         thread = self._c.db.fetchone("SELECT * FROM chat_threads WHERE id = ?", (thread_id,))
         if not thread:
             raise ChatHandoverError("Chat thread not found.", status_code=404)
         is_party = actor_user_id in {thread["owner_id"], thread["finder_id"]}
         if not is_party and actor_role not in {"moderator", "admin"}:
-            raise ChatHandoverError("Forbidden: cannot access another user's private chat.", status_code=403)
+            raise ChatHandoverError(
+                "Forbidden: cannot access another user's private chat.", status_code=403
+            )
         return thread
 
-    def get_thread_messages(self, thread_id: str, actor_user_id: str, actor_role: str) -> dict[str, Any]:
+    def get_thread_messages(
+        self, thread_id: str, actor_user_id: str, actor_role: str
+    ) -> dict[str, Any]:
         thread = self._get_authorized_thread(thread_id, actor_user_id, actor_role)
         if thread["status"] == "purged":
-            raise ChatHandoverError("Chat messages have been purged after data retention period.", status_code=410)
+            raise ChatHandoverError(
+                "Chat messages have been purged after data retention period.", status_code=410
+            )
 
         rows = self._c.db.fetchall(
             "SELECT * FROM chat_messages WHERE thread_id = ? ORDER BY created_at ASC",
@@ -81,8 +89,13 @@ class ChatHandoverService:
         both_opted_in = bool(thread["owner_contact_opt_in"] and thread["finder_contact_opt_in"])
         counterpart_contact = None
         if both_opted_in and actor_user_id in {thread["owner_id"], thread["finder_id"]}:
-            other_id = thread["finder_id"] if actor_user_id == thread["owner_id"] else thread["owner_id"]
-            other = self._c.db.fetchone("SELECT full_name, email, phone_ciphertext, phone_iv, phone_tag FROM users WHERE id = ?", (other_id,))
+            other_id = (
+                thread["finder_id"] if actor_user_id == thread["owner_id"] else thread["owner_id"]
+            )
+            other = self._c.db.fetchone(
+                "SELECT full_name, email, phone_ciphertext, phone_iv, phone_tag FROM users WHERE id = ?",
+                (other_id,),
+            )
             if other:
                 phone = None
                 if other["phone_ciphertext"]:
@@ -102,7 +115,9 @@ class ChatHandoverService:
             "thread_id": thread["id"],
             "claim_id": thread["claim_id"],
             "status": thread["status"],
-            "my_role": "owner" if actor_user_id == thread["owner_id"] else ("finder" if actor_user_id == thread["finder_id"] else actor_role),
+            "my_role": "owner"
+            if actor_user_id == thread["owner_id"]
+            else ("finder" if actor_user_id == thread["finder_id"] else actor_role),
             "owner_contact_opt_in": bool(thread["owner_contact_opt_in"]),
             "finder_contact_opt_in": bool(thread["finder_contact_opt_in"]),
             "contact_shared": both_opted_in,
@@ -111,7 +126,9 @@ class ChatHandoverService:
             "messages": messages,
         }
 
-    def send_message(self, thread_id: str, sender_user_id: str, sender_role: str, text: str) -> dict[str, Any]:
+    def send_message(
+        self, thread_id: str, sender_user_id: str, sender_role: str, text: str
+    ) -> dict[str, Any]:
         thread = self._get_authorized_thread(thread_id, sender_user_id, sender_role)
         if sender_user_id not in {thread["owner_id"], thread["finder_id"]}:
             raise ChatHandoverError("Only thread participants may send messages.", status_code=403)
@@ -120,7 +137,9 @@ class ChatHandoverService:
 
         mod = TextModerator.moderate_chat_message(text)
         if not mod.allowed:
-            raise ChatHandoverError(mod.reason or "Message blocked by safety policy.", status_code=400)
+            raise ChatHandoverError(
+                mod.reason or "Message blocked by safety policy.", status_code=400
+            )
 
         msg_id = str(uuid.uuid4())
         now_iso = utcnow().isoformat()
@@ -154,7 +173,9 @@ class ChatHandoverService:
             "created_at": now_iso,
         }
 
-    def set_contact_opt_in(self, thread_id: str, actor_user_id: str, opt_in: bool) -> dict[str, Any]:
+    def set_contact_opt_in(
+        self, thread_id: str, actor_user_id: str, opt_in: bool
+    ) -> dict[str, Any]:
         thread = self._get_authorized_thread(thread_id, actor_user_id, "user")
         if actor_user_id == thread["owner_id"]:
             self._c.db.execute(
@@ -169,12 +190,18 @@ class ChatHandoverService:
         else:
             raise ChatHandoverError("Forbidden.", status_code=403)
 
-        updated = self._c.db.fetchone("SELECT owner_contact_opt_in, finder_contact_opt_in FROM chat_threads WHERE id = ?", (thread_id,))
-        assert updated is not None
+        updated = self._c.db.fetchone(
+            "SELECT owner_contact_opt_in, finder_contact_opt_in FROM chat_threads WHERE id = ?",
+            (thread_id,),
+        )
+        if updated is None:
+            raise ChatHandoverError("Chat thread not found.", status_code=404)
         return {
             "owner_contact_opt_in": bool(updated["owner_contact_opt_in"]),
             "finder_contact_opt_in": bool(updated["finder_contact_opt_in"]),
-            "contact_shared": bool(updated["owner_contact_opt_in"] and updated["finder_contact_opt_in"]),
+            "contact_shared": bool(
+                updated["owner_contact_opt_in"] and updated["finder_contact_opt_in"]
+            ),
         }
 
     def list_my_threads(self, user_id: str) -> list[dict[str, Any]]:
@@ -202,9 +229,13 @@ class ChatHandoverService:
         if not claim:
             raise ChatHandoverError("Claim not found.", status_code=404)
         if claim["claimant_id"] != owner_user_id:
-            raise ChatHandoverError("Forbidden: only the verified owner can generate a handover code.", status_code=403)
+            raise ChatHandoverError(
+                "Forbidden: only the verified owner can generate a handover code.", status_code=403
+            )
         if claim["status"] not in {"verified", "handover_scheduled"}:
-            raise ChatHandoverError("Handover code requires verified ownership first.", status_code=400)
+            raise ChatHandoverError(
+                "Handover code requires verified ownership first.", status_code=400
+            )
 
         code = "".join(str(secrets.randbelow(10)) for _ in range(6))
         now = utcnow()
@@ -221,13 +252,30 @@ class ChatHandoverService:
             INSERT INTO handover_codes (id, claim_id, issued_to_user_id, code_hash, recommended_spot, expires_at, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (str(uuid.uuid4()), claim_id, owner_user_id, code_hash, recommended_spot.strip(), expires.isoformat(), now.isoformat()),
+            (
+                str(uuid.uuid4()),
+                claim_id,
+                owner_user_id,
+                code_hash,
+                recommended_spot.strip(),
+                expires.isoformat(),
+                now.isoformat(),
+            ),
         )
 
         now_iso = now.isoformat()
-        self._c.db.execute("UPDATE claims SET status = 'handover_scheduled', updated_at = ? WHERE id = ?", (now_iso, claim_id))
-        self._c.db.execute("UPDATE lost_reports SET status = 'handover_scheduled', updated_at = ? WHERE id = ?", (now_iso, claim["lost_report_id"]))
-        self._c.db.execute("UPDATE found_reports SET status = 'handover_scheduled', updated_at = ? WHERE id = ?", (now_iso, claim["found_report_id"]))
+        self._c.db.execute(
+            "UPDATE claims SET status = 'handover_scheduled', updated_at = ? WHERE id = ?",
+            (now_iso, claim_id),
+        )
+        self._c.db.execute(
+            "UPDATE lost_reports SET status = 'handover_scheduled', updated_at = ? WHERE id = ?",
+            (now_iso, claim["lost_report_id"]),
+        )
+        self._c.db.execute(
+            "UPDATE found_reports SET status = 'handover_scheduled', updated_at = ? WHERE id = ?",
+            (now_iso, claim["found_report_id"]),
+        )
 
         self._c.db.execute(
             """
@@ -270,7 +318,9 @@ class ChatHandoverService:
         if not claim:
             raise ChatHandoverError("Claim not found.", status_code=404)
         if claim["finder_id"] != finder_user_id:
-            raise ChatHandoverError("Forbidden: only the finder can mark the item returned.", status_code=403)
+            raise ChatHandoverError(
+                "Forbidden: only the finder can mark the item returned.", status_code=403
+            )
         if claim["status"] != "handover_scheduled":
             raise ChatHandoverError("No handover scheduled for this claim.", status_code=400)
 
@@ -283,7 +333,9 @@ class ChatHandoverService:
 
         now = utcnow()
         if datetime.fromisoformat(hc["expires_at"]) < now:
-            raise ChatHandoverError("Handover code expired. Ask owner to regenerate.", status_code=400)
+            raise ChatHandoverError(
+                "Handover code expired. Ask owner to regenerate.", status_code=400
+            )
 
         candidate_hash = sha256_hex(f"{self._c.settings.handover_pepper}:{claim_id}:{code.strip()}")
         if not hmac.compare_digest(candidate_hash, hc["code_hash"]):
@@ -296,7 +348,10 @@ class ChatHandoverService:
             "UPDATE handover_codes SET used_at = ?, used_by_user_id = ? WHERE id = ?",
             (now_iso, finder_user_id, hc["id"]),
         )
-        self._c.db.execute("UPDATE claims SET status = 'returned_closed', updated_at = ? WHERE id = ?", (now_iso, claim_id))
+        self._c.db.execute(
+            "UPDATE claims SET status = 'returned_closed', updated_at = ? WHERE id = ?",
+            (now_iso, claim_id),
+        )
         self._c.db.execute(
             "UPDATE lost_reports SET status = 'returned_closed', closed_at = ?, retention_expires_at = ?, updated_at = ? WHERE id = ?",
             (now_iso, retention_iso, now_iso, claim["lost_report_id"]),
@@ -325,25 +380,36 @@ class ChatHandoverService:
             "retention_expires_at": retention_iso,
         }
 
-    def submit_rating(self, claim_id: str, rater_user_id: str, score: int, comment: str | None) -> dict[str, Any]:
+    def submit_rating(
+        self, claim_id: str, rater_user_id: str, score: int, comment: str | None
+    ) -> dict[str, Any]:
         claim = self._c.db.fetchone("SELECT * FROM claims WHERE id = ?", (claim_id,))
         if not claim:
             raise ChatHandoverError("Claim not found.", status_code=404)
         if claim["status"] != "returned_closed":
-            raise ChatHandoverError("Ratings can only be submitted after the item is returned and closed.", status_code=400)
+            raise ChatHandoverError(
+                "Ratings can only be submitted after the item is returned and closed.",
+                status_code=400,
+            )
         if rater_user_id == claim["claimant_id"]:
             ratee_id = claim["finder_id"]
         elif rater_user_id == claim["finder_id"]:
             ratee_id = claim["claimant_id"]
         else:
-            raise ChatHandoverError("Forbidden: only claim participants may submit ratings.", status_code=403)
+            raise ChatHandoverError(
+                "Forbidden: only claim participants may submit ratings.", status_code=403
+            )
 
         if comment:
             mod = TextModerator.moderate_chat_message(comment)
             if not mod.allowed:
-                raise ChatHandoverError(mod.reason or "Rating comment failed moderation.", status_code=400)
+                raise ChatHandoverError(
+                    mod.reason or "Rating comment failed moderation.", status_code=400
+                )
 
-        existing = self._c.db.fetchone("SELECT id FROM ratings WHERE claim_id = ? AND rater_id = ?", (claim_id, rater_user_id))
+        existing = self._c.db.fetchone(
+            "SELECT id FROM ratings WHERE claim_id = ? AND rater_id = ?", (claim_id, rater_user_id)
+        )
         if existing:
             raise ChatHandoverError("You have already rated this handover.", status_code=409)
 
@@ -352,7 +418,15 @@ class ChatHandoverService:
             INSERT INTO ratings (id, claim_id, rater_id, ratee_id, score, comment, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (str(uuid.uuid4()), claim_id, rater_user_id, ratee_id, score, comment, utcnow().isoformat()),
+            (
+                str(uuid.uuid4()),
+                claim_id,
+                rater_user_id,
+                ratee_id,
+                score,
+                comment,
+                utcnow().isoformat(),
+            ),
         )
         agg = self._c.db.fetchone(
             "SELECT AVG(score) AS avg_s, COUNT(*) AS cnt FROM ratings WHERE ratee_id = ?",

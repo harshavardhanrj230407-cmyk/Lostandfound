@@ -16,7 +16,7 @@ deployment controls must be configured by the operator.
 | A06 Vulnerable and Outdated Components | Dependency lower bounds in `backend/requirements.txt` and `frontend/package.json`; CI runs `pip-audit` and `npm audit`. Review advisories before release. |
 | A07 Identification and Authentication Failures | Argon2id, email verification, TOTP, lockout, refresh rotation/reuse detection, HttpOnly cookies and MFA role checks in `backend/app/services/auth_service.py` and `backend/app/core/security.py`. |
 | A08 Software and Data Integrity Failures | Hash-linked audit events in `backend/app/services/audit.py`; image MIME/magic-byte checks and malware scanning in `backend/app/core/images.py` and `backend/app/core/moderation.py`; CI secret scanning. |
-| A09 Security Logging and Monitoring Failures | Append-only admin audit logs, request IDs, moderation queue and flags. Operators still need centralized alerting, retention and access review. |
+| A09 Security Logging and Monitoring Failures | Hash-linked append-only audit logs, request-ID middleware with body/IP/UA redaction, readiness checks, moderation queue and flags. Operators still need centralized alerting, retention and access review. |
 | A10 Server-Side Request Forgery | CAPTCHA adapter uses fixed provider endpoints and bounded timeouts in `backend/app/core/captcha.py`; S3 endpoints are configuration-controlled. Restrict outbound access and reject arbitrary fetch URLs. |
 
 ### Upload and privacy controls
@@ -45,8 +45,12 @@ notes, exact handover location and ownership proof are not returned publicly.
   required malware scanning, Redis-backed rate limiting and private object
   storage in production. Configure Uvicorn's trusted proxy list narrowly;
   client-supplied forwarding headers are not used directly for rate limits.
-- `FINDIT_LLM_PROVIDER=none` is supported. If enabled, send minimized non-PII
-  facts only and review provider retention terms.
+- `FINDIT_LLM_PROVIDER` must be `none`. External LLM verification is disabled
+  because claimant answers and private proof may contain personal data.
+- Audit entries omit IP addresses, user agents, and free-form metadata; a
+  limited allow-list of numeric/boolean counters is retained. Internal actor
+  and resource identifiers remain in the audit table for traceability and
+  should be treated as pseudonymous personal data with restricted access.
 - If `.dev_runtime_keys.json` may have been exposed, rotate related signing
   and encryption keys, invalidate refresh-token families, and re-encrypt data
   with a new key version.

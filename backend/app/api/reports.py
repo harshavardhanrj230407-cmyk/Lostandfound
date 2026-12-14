@@ -2,7 +2,17 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+)
 
 from app.api.dependencies import (
     Actor,
@@ -13,7 +23,12 @@ from app.api.dependencies import (
     get_current_user,
     require_csrf,
 )
-from app.schemas.models import FoundReportCreate, FoundReportUpdate, LostReportCreate, LostReportUpdate
+from app.schemas.models import (
+    FoundReportCreate,
+    FoundReportUpdate,
+    LostReportCreate,
+    LostReportUpdate,
+)
 from app.services.report_service import ReportError, ReportService
 
 router = APIRouter(prefix="/api/v1", tags=["reports"])
@@ -23,7 +38,9 @@ router = APIRouter(prefix="/api/v1", tags=["reports"])
 def create_lost_report(
     payload: LostReportCreate,
     request: Request,
-    actor: Actor = Depends(enforce_user_rate_limit("reports.create", limit=15, window_seconds=3600)),
+    actor: Actor = Depends(
+        enforce_user_rate_limit("reports.create", limit=15, window_seconds=3600)
+    ),
 ) -> dict:
     container = get_container(request)
     svc = ReportService(container)
@@ -48,7 +65,9 @@ def create_lost_report(
 def create_found_report(
     payload: FoundReportCreate,
     request: Request,
-    actor: Actor = Depends(enforce_user_rate_limit("reports.create", limit=15, window_seconds=3600)),
+    actor: Actor = Depends(
+        enforce_user_rate_limit("reports.create", limit=15, window_seconds=3600)
+    ),
 ) -> dict:
     container = get_container(request)
     svc = ReportService(container)
@@ -75,7 +94,9 @@ async def upload_report_image(
     request: Request,
     file: UploadFile = File(...),
     mask_sensitive_document: bool = Form(default=False),
-    actor: Actor = Depends(enforce_user_rate_limit("reports.upload", limit=25, window_seconds=3600)),
+    actor: Actor = Depends(
+        enforce_user_rate_limit("reports.upload", limit=25, window_seconds=3600)
+    ),
 ) -> dict:
     raw_bytes = await file.read(5 * 1024 * 1024 + 1024)
     svc = ReportService(get_container(request))
@@ -129,8 +150,13 @@ def list_my_reports(request: Request, actor: Actor = Depends(get_current_user)) 
     return svc.list_my_reports(actor.user_id)
 
 
-@router.get("/reports/lost/{report_id}", dependencies=[Depends(enforce_rate_limit("reports.detail", 60, 60))])
-def get_lost_report(report_id: str, request: Request, actor: Actor = Depends(get_current_user)) -> dict:
+@router.get(
+    "/reports/lost/{report_id}",
+    dependencies=[Depends(enforce_rate_limit("reports.detail", 60, 60))],
+)
+def get_lost_report(
+    report_id: str, request: Request, actor: Actor = Depends(get_current_user)
+) -> dict:
     svc = ReportService(get_container(request))
     try:
         return svc.get_lost_report_detail(report_id, actor.user_id, actor.role)
@@ -138,8 +164,13 @@ def get_lost_report(report_id: str, request: Request, actor: Actor = Depends(get
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
-@router.get("/reports/found/{report_id}", dependencies=[Depends(enforce_rate_limit("reports.detail", 60, 60))])
-def get_found_report(report_id: str, request: Request, actor: Actor = Depends(get_current_user)) -> dict:
+@router.get(
+    "/reports/found/{report_id}",
+    dependencies=[Depends(enforce_rate_limit("reports.detail", 60, 60))],
+)
+def get_found_report(
+    report_id: str, request: Request, actor: Actor = Depends(get_current_user)
+) -> dict:
     svc = ReportService(get_container(request))
     try:
         return svc.get_found_report_detail(report_id, actor.user_id, actor.role)
@@ -147,7 +178,10 @@ def get_found_report(report_id: str, request: Request, actor: Actor = Depends(ge
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
-@router.patch("/reports/lost/{report_id}", dependencies=[Depends(enforce_rate_limit("reports.edit", 30, 3600))])
+@router.patch(
+    "/reports/lost/{report_id}",
+    dependencies=[Depends(enforce_rate_limit("reports.edit", 30, 3600))],
+)
 def update_lost_report(
     report_id: str,
     payload: LostReportUpdate,
@@ -156,7 +190,9 @@ def update_lost_report(
 ) -> dict:
     svc = ReportService(get_container(request))
     try:
-        res = svc.update_lost_report(report_id, actor.user_id, actor.role, payload, get_client_ip(request))
+        res = svc.update_lost_report(
+            report_id, actor.user_id, actor.role, payload, get_client_ip(request)
+        )
     except ReportError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     if hasattr(request.app.state, "on_report_changed"):
@@ -164,7 +200,10 @@ def update_lost_report(
     return res
 
 
-@router.patch("/reports/found/{report_id}", dependencies=[Depends(enforce_rate_limit("reports.edit", 30, 3600))])
+@router.patch(
+    "/reports/found/{report_id}",
+    dependencies=[Depends(enforce_rate_limit("reports.edit", 30, 3600))],
+)
 def update_found_report(
     report_id: str,
     payload: FoundReportUpdate,
@@ -173,7 +212,9 @@ def update_found_report(
 ) -> dict:
     svc = ReportService(get_container(request))
     try:
-        res = svc.update_found_report(report_id, actor.user_id, actor.role, payload, get_client_ip(request))
+        res = svc.update_found_report(
+            report_id, actor.user_id, actor.role, payload, get_client_ip(request)
+        )
     except ReportError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     if hasattr(request.app.state, "on_report_changed"):
@@ -194,4 +235,6 @@ def fetch_private_media(
         data, mime_type = svc.get_authorized_media(image_id, exp, sig, actor.user_id, actor.role)
     except ReportError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-    return Response(content=data, media_type=mime_type, headers={"X-Content-Type-Options": "nosniff"})
+    return Response(
+        content=data, media_type=mime_type, headers={"X-Content-Type-Options": "nosniff"}
+    )

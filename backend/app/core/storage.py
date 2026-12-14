@@ -31,7 +31,13 @@ class PrivateMediaStorage:
         s3_bucket: str | None = None,
         s3_endpoint_url: str | None = None,
         s3_region: str = "ap-south-1",
+        s3_access_key_id: str | None = None,
+        s3_secret_access_key: str | None = None,
     ) -> None:
+        if backend not in {"local", "s3"}:
+            raise ValueError("Storage backend must be 'local' or 's3'.")
+        if backend == "s3" and not s3_bucket:
+            raise ValueError("An S3 bucket is required for S3 storage.")
         self._backend = backend
         self._local_dir = local_dir
         self._signing_secret = signing_secret.encode("utf-8")
@@ -46,16 +52,25 @@ class PrivateMediaStorage:
         elif self._backend == "s3":
             import boto3  # type: ignore
 
-            self._s3_client = boto3.client(
-                "s3",
-                endpoint_url=self._s3_endpoint_url,
-                region_name=self._s3_region,
-            )
+            client_options = {
+                "endpoint_url": self._s3_endpoint_url,
+                "region_name": self._s3_region,
+            }
+            if s3_access_key_id and s3_secret_access_key:
+                client_options.update(
+                    {
+                        "aws_access_key_id": s3_access_key_id,
+                        "aws_secret_access_key": s3_secret_access_key,
+                    }
+                )
+            self._s3_client = boto3.client("s3", **client_options)
 
     def put_object(self, prefix: str, ext: str, data: bytes) -> str:
         safe_prefix = "".join(c for c in prefix if c.isalnum() or c in {"-", "_", "/"}).strip("/")
         key = f"{safe_prefix}/{secrets.token_hex(16)}.{ext}"
-        if self._backend == "s3" and self._s3_client and self._s3_bucket:
+        if self._backend == "s3":
+            if self._s3_client is None or self._s3_bucket is None:
+                raise StorageAccessError("S3 storage is not configured.")
             self._s3_client.put_object(
                 Bucket=self._s3_bucket,
                 Key=key,
@@ -72,7 +87,9 @@ class PrivateMediaStorage:
         return key
 
     def get_object(self, key: str) -> bytes:
-        if self._backend == "s3" and self._s3_client and self._s3_bucket:
+        if self._backend == "s3":
+            if self._s3_client is None or self._s3_bucket is None:
+                raise StorageAccessError("S3 storage is not configured.")
             resp = self._s3_client.get_object(Bucket=self._s3_bucket, Key=key)
             return bytes(resp["Body"].read())
 
@@ -82,7 +99,9 @@ class PrivateMediaStorage:
         return target.read_bytes()
 
     def delete_object(self, key: str) -> None:
-        if self._backend == "s3" and self._s3_client and self._s3_bucket:
+        if self._backend == "s3":
+            if self._s3_client is None or self._s3_bucket is None:
+                raise StorageAccessError("S3 storage is not configured.")
             self._s3_client.delete_object(Bucket=self._s3_bucket, Key=key)
             return
 
@@ -90,15 +109,19 @@ class PrivateMediaStorage:
         if str(target).startswith(str(self._local_dir)) and target.exists():
             target.unlink()
 
-    def sign_media_url(self, image_id: str, viewer_user_id: str, ttl_seconds: int | None = None) -> str:
+    def sign_media_url(
+        self, image_id: str, viewer_user_id: str, ttl_seconds: int | None = None
+    ) -> str:
         exp = int(time.time()) + (ttl_seconds or self._ttl)
-        msg = f"{image_id}:{viewer_user_id}:{exp}".encode("utf-8")
+        msg = f"{image_id}:{viewer_user_id}:{exp}".encode()
         sig = hmac.new(self._signing_secret, msg, hashlib.sha256).hexdigest()
         return f"/api/v1/media/{image_id}?exp={exp}&sig={sig}"
 
-    def verify_media_signature(self, image_id: str, viewer_user_id: str, exp: int, sig: str) -> bool:
+    def verify_media_signature(
+        self, image_id: str, viewer_user_id: str, exp: int, sig: str
+    ) -> bool:
         if int(time.time()) > exp:
             return False
-        msg = f"{image_id}:{viewer_user_id}:{exp}".encode("utf-8")
+        msg = f"{image_id}:{viewer_user_id}:{exp}".encode()
         expected = hmac.new(self._signing_secret, msg, hashlib.sha256).hexdigest()
         return hmac.compare_digest(expected, sig)

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import io
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pyotp
 import pytest
 from PIL import Image
+
+from app.core.email import EmailDeliveryError
 from tests.conftest import make_sample_jpeg_with_exif, register_and_login
 
 
@@ -83,6 +85,35 @@ def test_signup_argon2_email_otp_and_login(app_ctx):
     assert login_ok.status_code == 200
     assert "findit_access" in login_ok.cookies
     assert "findit_refresh" in login_ok.cookies
+    set_cookies = login_ok.headers.get_list("set-cookie")
+    access_cookie = next(cookie for cookie in set_cookies if cookie.startswith("findit_access="))
+    assert "HttpOnly" in access_cookie
+    assert "SameSite=strict" in access_cookie
+
+
+def test_email_delivery_failure_is_explicit_and_does_not_create_account(app_ctx, monkeypatch):
+    _, client, container = app_ctx
+
+    def fail_delivery(_recipient: str, _code: str) -> None:
+        raise EmailDeliveryError("provider unavailable")
+
+    monkeypatch.setattr(container.email, "send_verification_code", fail_delivery)
+    response = client.post(
+        "/api/v1/auth/signup",
+        json={
+            "email": "delivery@example.com",
+            "password": "StrongPassword123",
+            "full_name": "Email Delivery",
+            "dpdp_consent": True,
+            "captcha_token": "valid-token",
+        },
+    )
+
+    assert response.status_code == 503
+    assert (
+        container.db.fetchone("SELECT id FROM users WHERE email = ?", ("delivery@example.com",))
+        is None
+    )
 
 
 def test_invalid_access_token_is_rejected_as_unauthorized(app_ctx):
@@ -95,7 +126,7 @@ def test_invalid_access_token_is_rejected_as_unauthorized(app_ctx):
 
 
 def test_account_lockout_exponential_backoff_and_mfa(app_ctx):
-    _, client, container = app_ctx
+    _, client, _container = app_ctx
     session = register_and_login(client, "bob@example.com", enable_mfa=True)
 
     # Login without MFA code fails with X-MFA-Required
@@ -131,7 +162,7 @@ def test_account_lockout_exponential_backoff_and_mfa(app_ctx):
 
 
 def test_refresh_token_rotation_reuse_detection_and_csrf(app_ctx):
-    _, client, container = app_ctx
+    _, client, _container = app_ctx
     register_and_login(client, "carol@example.com")
 
     # Cookie-authenticated POST without X-CSRF-Token must be blocked (403)
@@ -141,7 +172,7 @@ def test_refresh_token_rotation_reuse_detection_and_csrf(app_ctx):
             "category": "wallet",
             "title": "Black leather wallet",
             "description": "Black bifold leather wallet lost near MG Road metro station",
-            "lost_at": datetime.now(timezone.utc).isoformat(),
+            "lost_at": datetime.now(UTC).isoformat(),
             "latitude": 12.9756,
             "longitude": 77.6066,
             "approx_area_name": "MG Road",
@@ -163,20 +194,41 @@ def test_refresh_token_rotation_reuse_detection_and_csrf(app_ctx):
 
     # Replay of already-rotated old refresh token triggers family revocation
     client.cookies.clear()
+    csrf_token = ref1.json()["csrf_token"]
+    client.cookies.set("findit_refresh", old_refresh)
+    client.cookies.set("findit_csrf", csrf_token)
     replay = client.post(
         "/api/v1/auth/refresh",
-        headers={"X-CSRF-Token": ref1.json()["csrf_token"]},
-        cookies={"findit_refresh": old_refresh, "findit_csrf": ref1.json()["csrf_token"]},
+        headers={"X-CSRF-Token": csrf_token},
     )
     assert replay.status_code == 401
 
     # Even the previously valid rotated token is now revoked as part of the compromised family
+    client.cookies.set("findit_refresh", new_refresh)
+    client.cookies.set("findit_csrf", csrf_token)
     after_revocation = client.post(
         "/api/v1/auth/refresh",
-        headers={"X-CSRF-Token": ref1.json()["csrf_token"]},
-        cookies={"findit_refresh": new_refresh, "findit_csrf": ref1.json()["csrf_token"]},
+        headers={"X-CSRF-Token": csrf_token},
     )
     assert after_revocation.status_code == 401
+
+
+def test_logout_revokes_access_and_refresh_tokens(app_ctx):
+    _, client, _ = app_ctx
+    session = register_and_login(client, "logout@example.com")
+    old_refresh = client.cookies.get("findit_refresh")
+    csrf = client.cookies.get("findit_csrf")
+    assert old_refresh and csrf
+
+    response = client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf})
+    assert response.status_code == 200
+    assert response.json()["logged_out"] is True
+    assert client.get("/api/v1/auth/me", headers=session["headers"]).status_code == 401
+
+    client.cookies.set("findit_refresh", old_refresh)
+    client.cookies.set("findit_csrf", csrf)
+    replay = client.post("/api/v1/auth/refresh", headers={"X-CSRF-Token": csrf})
+    assert replay.status_code == 401
 
 
 def test_lost_found_reports_encryption_exif_masking_malware_and_idor(app_ctx):
@@ -184,8 +236,8 @@ def test_lost_found_reports_encryption_exif_masking_malware_and_idor(app_ctx):
     alice = register_and_login(client, "alice.owner@example.com")
     bob = register_and_login(client, "bob.other@example.com")
 
-    lost_time = (datetime.now(timezone.utc) - timedelta(hours=4)).isoformat()
-    found_time = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    lost_time = (datetime.now(UTC) - timedelta(hours=4)).isoformat()
+    found_time = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
 
     # Alice creates lost report with sensitive private proof & exact address
     lost_resp = client.post(
@@ -220,7 +272,9 @@ def test_lost_found_reports_encryption_exif_masking_malware_and_idor(app_ctx):
     lost_id = lost_resp.json()["id"]
 
     # Confirm private_proof and exact_address are encrypted at rest in DB
-    proof_row = container.db.fetchone("SELECT * FROM private_proofs WHERE lost_report_id = ?", (lost_id,))
+    proof_row = container.db.fetchone(
+        "SELECT * FROM private_proofs WHERE lost_report_id = ?", (lost_id,)
+    )
     assert proof_row is not None
     assert b"Golden retriever" not in bytes(proof_row["ciphertext"])
     assert b"9F2K" not in bytes(proof_row["ciphertext"])
@@ -248,7 +302,7 @@ def test_lost_found_reports_encryption_exif_masking_malware_and_idor(app_ctx):
         },
     )
     assert found_resp.status_code == 201, found_resp.text
-    found_id = found_resp.json()["id"]
+    found_resp.json()["id"]
     assert "MG Road" in found_resp.json()["public_summary"]
 
     # Public listings NEVER leak private proof, exact address, inspection notes, or user_id
@@ -261,11 +315,14 @@ def test_lost_found_reports_encryption_exif_masking_malware_and_idor(app_ctx):
 
     # IDOR tests: Bob cannot read Alice's lost report detail or edit it
     assert client.get(f"/api/v1/reports/lost/{lost_id}", headers=bob["headers"]).status_code == 403
-    assert client.patch(
-        f"/api/v1/reports/lost/{lost_id}",
-        headers=bob["headers"],
-        json={"title": "Hijacked title"},
-    ).status_code == 403
+    assert (
+        client.patch(
+            f"/api/v1/reports/lost/{lost_id}",
+            headers=bob["headers"],
+            json={"title": "Hijacked title"},
+        ).status_code
+        == 403
+    )
 
     # Alice can read her own lost report including decrypted private proof
     alice_detail = client.get(f"/api/v1/reports/lost/{lost_id}", headers=alice["headers"])
@@ -360,3 +417,22 @@ def test_lost_found_reports_encryption_exif_masking_malware_and_idor(app_ctx):
         container.db.execute("DELETE FROM audit_logs")
     with pytest.raises(sqlite3.DatabaseError):
         container.db.execute("UPDATE audit_logs SET action = 'tampered'")
+
+
+def test_audit_log_omits_contact_details_and_request_identifiers(app_ctx):
+    _, _, container = app_ctx
+    entry_id = container.audit.log(
+        action="test.redaction",
+        resource_type="user",
+        resource_id="resource-id",
+        ip_address="203.0.113.8",
+        user_agent="private-user-agent",
+        metadata={"email": "person@example.com", "phone": "+15551234567", "reason": "home address"},
+    )
+
+    row = container.db.fetchone("SELECT * FROM audit_logs WHERE id = ?", (entry_id,))
+    assert row["ip_address"] is None
+    assert row["user_agent"] is None
+    assert row["metadata_json"] == "{}"
+    assert "person@example.com" not in row["metadata_json"]
+    assert "+15551234567" not in row["metadata_json"]

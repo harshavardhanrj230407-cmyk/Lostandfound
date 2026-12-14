@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
 from app.core.container import AppContainer
@@ -36,7 +36,10 @@ class AdminRetentionService:
         address = None
         if u["address_ciphertext"]:
             address = self._c.crypto.decrypt_column_text(
-                u["address_ciphertext"], u["address_iv"], u["address_tag"], aad=f"users:address:{user_id}"
+                u["address_ciphertext"],
+                u["address_iv"],
+                u["address_tag"],
+                aad=f"users:address:{user_id}",
             )
         return {
             "id": u["id"],
@@ -69,9 +72,18 @@ class AdminRetentionService:
         now_iso = utcnow().isoformat()
 
         new_name = full_name.strip() if full_name else u["full_name"]
-        new_mkt = (1 if marketing_consent else 0) if marketing_consent is not None else u["marketing_consent"]
+        new_mkt = (
+            (1 if marketing_consent else 0)
+            if marketing_consent is not None
+            else u["marketing_consent"]
+        )
 
-        p_ct, p_iv, p_tag, p_hmac = u["phone_ciphertext"], u["phone_iv"], u["phone_tag"], u["phone_hmac"]
+        p_ct, p_iv, p_tag, p_hmac = (
+            u["phone_ciphertext"],
+            u["phone_iv"],
+            u["phone_tag"],
+            u["phone_hmac"],
+        )
         if phone is not None:
             cleaned = phone.strip()
             if cleaned:
@@ -85,7 +97,9 @@ class AdminRetentionService:
         if address is not None:
             cleaned_a = address.strip()
             if cleaned_a:
-                enc_a = self._c.crypto.encrypt_column_text(cleaned_a, aad=f"users:address:{user_id}")
+                enc_a = self._c.crypto.encrypt_column_text(
+                    cleaned_a, aad=f"users:address:{user_id}"
+                )
                 a_ct, a_iv, a_tag = enc_a.ciphertext, enc_a.iv, enc_a.auth_tag
             else:
                 a_ct = a_iv = a_tag = None
@@ -143,7 +157,9 @@ class AdminRetentionService:
         now_iso = utcnow().isoformat()
 
         # Delete physical uploaded images from private storage
-        imgs = self._c.db.fetchall("SELECT storage_key FROM report_images WHERE uploader_id = ?", (user_id,))
+        imgs = self._c.db.fetchall(
+            "SELECT storage_key FROM report_images WHERE uploader_id = ?", (user_id,)
+        )
         for img in imgs:
             self._c.storage.delete_object(img["storage_key"])
 
@@ -151,7 +167,10 @@ class AdminRetentionService:
         self._c.db.execute("DELETE FROM lost_reports WHERE user_id = ?", (user_id,))
         self._c.db.execute("DELETE FROM found_reports WHERE user_id = ?", (user_id,))
         self._c.db.execute("DELETE FROM notifications WHERE user_id = ?", (user_id,))
-        self._c.db.execute("UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", (now_iso, user_id))
+        self._c.db.execute(
+            "UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+            (now_iso, user_id),
+        )
 
         # Anonymize user row while retaining referential integrity for append-only audit logs
         anon_email = f"deleted+{user_id}@erased.local"
@@ -183,6 +202,9 @@ class AdminRetentionService:
         purged_chats = 0
         purged_lost = 0
         purged_found = 0
+        purged_access_tokens = self._c.db.execute(
+            "DELETE FROM revoked_access_tokens WHERE expires_at <= ?", (now_iso,)
+        )
 
         expired_threads = self._c.db.fetchall(
             "SELECT id FROM chat_threads WHERE retention_expires_at IS NOT NULL AND retention_expires_at <= ? AND status != 'purged'",
@@ -190,7 +212,9 @@ class AdminRetentionService:
         )
         for th in expired_threads:
             self._c.db.execute("DELETE FROM chat_messages WHERE thread_id = ?", (th["id"],))
-            self._c.db.execute("UPDATE chat_threads SET status = 'purged' WHERE id = ?", (th["id"],))
+            self._c.db.execute(
+                "UPDATE chat_threads SET status = 'purged' WHERE id = ?", (th["id"],)
+            )
             purged_chats += 1
 
         expired_lost = self._c.db.fetchall(
@@ -198,7 +222,9 @@ class AdminRetentionService:
             (now_iso,),
         )
         for lr in expired_lost:
-            imgs = self._c.db.fetchall("SELECT storage_key FROM report_images WHERE lost_report_id = ?", (lr["id"],))
+            imgs = self._c.db.fetchall(
+                "SELECT storage_key FROM report_images WHERE lost_report_id = ?", (lr["id"],)
+            )
             for img in imgs:
                 self._c.storage.delete_object(img["storage_key"])
             self._c.db.execute("DELETE FROM lost_reports WHERE id = ?", (lr["id"],))
@@ -209,18 +235,27 @@ class AdminRetentionService:
             (now_iso,),
         )
         for fr in expired_found:
-            imgs = self._c.db.fetchall("SELECT storage_key FROM report_images WHERE found_report_id = ?", (fr["id"],))
+            imgs = self._c.db.fetchall(
+                "SELECT storage_key FROM report_images WHERE found_report_id = ?", (fr["id"],)
+            )
             for img in imgs:
                 self._c.storage.delete_object(img["storage_key"])
             self._c.db.execute("DELETE FROM found_reports WHERE id = ?", (fr["id"],))
             purged_found += 1
 
-        return {"purged_chats": purged_chats, "purged_lost_reports": purged_lost, "purged_found_reports": purged_found}
+        return {
+            "purged_chats": purged_chats,
+            "purged_lost_reports": purged_lost,
+            "purged_found_reports": purged_found,
+            "purged_access_tokens": purged_access_tokens,
+        }
 
     # ------------------------------------------------------------------
     # Moderation & Admin Controls
     # ------------------------------------------------------------------
-    def create_user_flag(self, reporter_id: str, target_type: str, target_id: str, reason: str) -> dict[str, Any]:
+    def create_user_flag(
+        self, reporter_id: str, target_type: str, target_id: str, reason: str
+    ) -> dict[str, Any]:
         flag_id = str(uuid.uuid4())
         self._c.db.execute(
             """
@@ -247,7 +282,9 @@ class AdminRetentionService:
             "flagged_accounts": suspicious_users,
         }
 
-    def resolve_flag(self, flag_id: str, moderator_id: str, moderator_role: str, status: str, note: str) -> dict[str, Any]:
+    def resolve_flag(
+        self, flag_id: str, moderator_id: str, moderator_role: str, status: str, note: str
+    ) -> dict[str, Any]:
         flag = self._c.db.fetchone("SELECT id FROM flags WHERE id = ?", (flag_id,))
         if not flag:
             raise AdminError("Flag not found.", status_code=404)
@@ -266,7 +303,14 @@ class AdminRetentionService:
         )
         return {"flag_id": flag_id, "status": status}
 
-    def set_user_status(self, target_user_id: str, new_status: str, reason: str, admin_id: str, ip_address: str | None) -> dict[str, Any]:
+    def set_user_status(
+        self,
+        target_user_id: str,
+        new_status: str,
+        reason: str,
+        admin_id: str,
+        ip_address: str | None,
+    ) -> dict[str, Any]:
         target = self._c.db.fetchone("SELECT id, status FROM users WHERE id = ?", (target_user_id,))
         if not target:
             raise AdminError("User not found.", status_code=404)
@@ -276,7 +320,10 @@ class AdminRetentionService:
             raise AdminError("Admins cannot suspend themselves.", status_code=400)
 
         now_iso = utcnow().isoformat()
-        self._c.db.execute("UPDATE users SET status = ?, updated_at = ? WHERE id = ?", (new_status, now_iso, target_user_id))
+        self._c.db.execute(
+            "UPDATE users SET status = ?, updated_at = ? WHERE id = ?",
+            (new_status, now_iso, target_user_id),
+        )
         if new_status == "suspended":
             self._c.db.execute(
                 "UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
@@ -304,14 +351,23 @@ class AdminRetentionService:
     ) -> dict[str, Any]:
         if primary_id == duplicate_id:
             raise AdminError("primary_id and duplicate_id must differ.", status_code=400)
-        table = "lost_reports" if report_type == "lost" else "found_reports"
-        p = self._c.db.fetchone(f"SELECT id FROM {table} WHERE id = ?", (primary_id,))
-        d = self._c.db.fetchone(f"SELECT id FROM {table} WHERE id = ?", (duplicate_id,))
+        tables = {"lost": "lost_reports", "found": "found_reports"}
+        if report_type not in tables:
+            raise AdminError("Invalid report_type.", status_code=400)
+        table = tables[report_type]
+        p = self._c.db.fetchone(
+            f"SELECT id FROM {table} WHERE id = ?",  # nosec B608 - allow-listed identifier.
+            (primary_id,),
+        )
+        d = self._c.db.fetchone(
+            f"SELECT id FROM {table} WHERE id = ?",  # nosec B608 - allow-listed identifier.
+            (duplicate_id,),
+        )
         if not p or not d:
             raise AdminError("Primary or duplicate report not found.", status_code=404)
         now_iso = utcnow().isoformat()
         self._c.db.execute(
-            f"UPDATE {table} SET merged_into_id = ?, status = 'expired', closed_at = ?, updated_at = ? WHERE id = ?",
+            f"UPDATE {table} SET merged_into_id = ?, status = 'expired', closed_at = ?, updated_at = ? WHERE id = ?",  # nosec B608 - allow-listed identifier.
             (primary_id, now_iso, now_iso, duplicate_id),
         )
         self._c.audit.log(
@@ -375,25 +431,34 @@ class AdminRetentionService:
         return {"chain_valid": chain_ok, "total_entries": total_entries, "logs": rows}
 
     def get_analytics(self) -> dict[str, Any]:
-        lost_cats = self._c.db.fetchall("SELECT category, COUNT(*) AS count FROM lost_reports GROUP BY category")
-        found_cats = self._c.db.fetchall("SELECT category, COUNT(*) AS count FROM found_reports GROUP BY category")
+        lost_cats = self._c.db.fetchall(
+            "SELECT category, COUNT(*) AS count FROM lost_reports GROUP BY category"
+        )
+        found_cats = self._c.db.fetchall(
+            "SELECT category, COUNT(*) AS count FROM found_reports GROUP BY category"
+        )
         total_lost = sum(int(r["count"]) for r in lost_cats)
         total_found = sum(int(r["count"]) for r in found_cats)
 
-        matched_lost = self._c.db.fetchone("SELECT COUNT(DISTINCT lost_report_id) AS cnt FROM matches WHERE status != 'rejected' AND status != 'manual_rejected'")
-        returned = self._c.db.fetchall("SELECT created_at, closed_at FROM lost_reports WHERE status = 'returned_closed' AND closed_at IS NOT NULL")
+        matched_lost = self._c.db.fetchone(
+            "SELECT COUNT(DISTINCT lost_report_id) AS cnt FROM matches WHERE status != 'rejected' AND status != 'manual_rejected'"
+        )
+        returned = self._c.db.fetchall(
+            "SELECT created_at, closed_at FROM lost_reports WHERE status = 'returned_closed' AND closed_at IS NOT NULL"
+        )
 
         durations_hours: list[float] = []
         for r in returned:
-            try:
-                c1 = datetime.fromisoformat(r["created_at"])
-                c2 = datetime.fromisoformat(r["closed_at"])
-                durations_hours.append(max(0.0, (c2 - c1).total_seconds() / 3600.0))
-            except Exception:
-                pass
-        avg_return_hours = round(sum(durations_hours) / len(durations_hours), 2) if durations_hours else 0.0
+            c1 = datetime.fromisoformat(r["created_at"])
+            c2 = datetime.fromisoformat(r["closed_at"])
+            durations_hours.append(max(0.0, (c2 - c1).total_seconds() / 3600.0))
+        avg_return_hours = (
+            round(sum(durations_hours) / len(durations_hours), 2) if durations_hours else 0.0
+        )
 
-        open_flags = self._c.db.fetchone("SELECT COUNT(*) AS cnt FROM flags WHERE status IN ('open', 'reviewing')")
+        open_flags = self._c.db.fetchone(
+            "SELECT COUNT(*) AS cnt FROM flags WHERE status IN ('open', 'reviewing')"
+        )
         total_flags = self._c.db.fetchone("SELECT COUNT(*) AS cnt FROM flags")
 
         return {
@@ -401,7 +466,9 @@ class AdminRetentionService:
             "total_found_reports": total_found,
             "lost_by_category": {r["category"]: int(r["count"]) for r in lost_cats},
             "found_by_category": {r["category"]: int(r["count"]) for r in found_cats},
-            "match_rate": round((int(matched_lost["cnt"]) / total_lost), 4) if total_lost > 0 and matched_lost else 0.0,
+            "match_rate": round((int(matched_lost["cnt"]) / total_lost), 4)
+            if total_lost > 0 and matched_lost
+            else 0.0,
             "returned_count": len(returned),
             "avg_time_to_return_hours": avg_return_hours,
             "open_fraud_flags": int(open_flags["cnt"]) if open_flags else 0,

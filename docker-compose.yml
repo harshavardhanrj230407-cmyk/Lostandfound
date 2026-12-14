@@ -16,7 +16,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7-alpine
+    image: redis:7.4.2-alpine
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis_data:/data
@@ -28,7 +28,7 @@ services:
     restart: unless-stopped
 
   minio:
-    image: quay.io/minio/minio:latest
+    image: quay.io/minio/minio:RELEASE.2025-02-07T23-21-09Z
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
@@ -38,7 +38,7 @@ services:
     restart: unless-stopped
 
   minio-init:
-    image: quay.io/minio/mc:latest
+    image: quay.io/minio/mc:RELEASE.2025-02-08T19-14-21Z
     depends_on:
       - minio
     entrypoint: ["/bin/sh", "-c"]
@@ -52,7 +52,7 @@ services:
     restart: "no"
 
   clamav:
-    image: clamav/clamav:stable
+    image: clamav/clamav:1.4.3
     healthcheck:
       test: ["CMD-SHELL", "echo PING | nc -w 2 127.0.0.1 3310 | grep -q PONG"]
       interval: 30s
@@ -89,8 +89,15 @@ services:
       FINDIT_S3_BUCKET: findit-private
       FINDIT_S3_ENDPOINT_URL: http://minio:9000
       FINDIT_S3_REGION: us-east-1
-      FINDIT_S3_ACCESS_KEY: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
-      FINDIT_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      FINDIT_S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      FINDIT_S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      FINDIT_EMAIL_PROVIDER: ${FINDIT_EMAIL_PROVIDER:-dev}
+      FINDIT_EMAIL_FROM: ${FINDIT_EMAIL_FROM:-no-reply@example.com}
+      FINDIT_SMTP_HOST: ${FINDIT_SMTP_HOST:-}
+      FINDIT_SMTP_PORT: ${FINDIT_SMTP_PORT:-587}
+      FINDIT_SMTP_USERNAME: ${FINDIT_SMTP_USERNAME:-}
+      FINDIT_SMTP_PASSWORD: ${FINDIT_SMTP_PASSWORD:-}
+      FINDIT_SMTP_STARTTLS: ${FINDIT_SMTP_STARTTLS:-true}
       FINDIT_MATCH_THRESHOLD: ${FINDIT_MATCH_THRESHOLD:-0.70}
       FINDIT_MATCH_RADIUS_KM: ${FINDIT_MATCH_RADIUS_KM:-10}
       FINDIT_LLM_PROVIDER: ${FINDIT_LLM_PROVIDER:-none}
@@ -106,6 +113,12 @@ services:
         condition: service_completed_successfully
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     restart: unless-stopped
 
   worker:
@@ -132,8 +145,15 @@ services:
       FINDIT_S3_BUCKET: findit-private
       FINDIT_S3_ENDPOINT_URL: http://minio:9000
       FINDIT_S3_REGION: us-east-1
-      FINDIT_S3_ACCESS_KEY: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
-      FINDIT_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      FINDIT_S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      FINDIT_S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      FINDIT_EMAIL_PROVIDER: ${FINDIT_EMAIL_PROVIDER:-dev}
+      FINDIT_EMAIL_FROM: ${FINDIT_EMAIL_FROM:-no-reply@example.com}
+      FINDIT_SMTP_HOST: ${FINDIT_SMTP_HOST:-}
+      FINDIT_SMTP_PORT: ${FINDIT_SMTP_PORT:-587}
+      FINDIT_SMTP_USERNAME: ${FINDIT_SMTP_USERNAME:-}
+      FINDIT_SMTP_PASSWORD: ${FINDIT_SMTP_PASSWORD:-}
+      FINDIT_SMTP_STARTTLS: ${FINDIT_SMTP_STARTTLS:-true}
       FINDIT_CLAMAV_HOST: clamav
       FINDIT_CLAMAV_REQUIRED: "true"
     depends_on:
@@ -169,6 +189,12 @@ services:
       - backend
     ports:
       - "3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     restart: unless-stopped
 
 volumes:

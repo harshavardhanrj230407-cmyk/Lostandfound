@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import secrets
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.core.captcha import CaptchaVerificationError
 from app.core.container import AppContainer
+from app.core.email import EmailDeliveryError
 from app.core.security import sha256_hex, utcnow
 
 
 class AuthError(Exception):
-    def __init__(self, message: str, status_code: int = 400, extra: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self, message: str, status_code: int = 400, extra: dict[str, Any] | None = None
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.status_code = status_code
@@ -68,6 +71,16 @@ class AuthService:
             phone_ct, phone_iv, phone_tag = enc.ciphertext, enc.iv, enc.auth_tag
             phone_hmac = self._c.crypto.blind_index(cleaned_phone)
 
+        otp_code = _generate_numeric_otp(6)
+        otp_id = str(uuid.uuid4())
+        expires_iso = (now + timedelta(minutes=15)).isoformat()
+        try:
+            self._c.email.send_verification_code(email, otp_code)
+        except EmailDeliveryError as exc:
+            raise AuthError(
+                "Verification email could not be sent. Please retry later.", status_code=503
+            ) from exc
+
         self._c.db.execute(
             """
             INSERT INTO users (
@@ -93,9 +106,6 @@ class AuthService:
             ),
         )
 
-        otp_code = _generate_numeric_otp(6)
-        otp_id = str(uuid.uuid4())
-        expires_iso = (now + timedelta(minutes=15)).isoformat()
         self._c.db.execute(
             """
             INSERT INTO otp_challenges (id, user_id, channel, code_hash, attempts, expires_at, created_at)
@@ -103,7 +113,6 @@ class AuthService:
             """,
             (otp_id, user_id, sha256_hex(f"email:{user_id}:{otp_code}"), expires_iso, now_iso),
         )
-
         self._c.audit.log(
             action="auth.signup",
             resource_type="user",
@@ -132,7 +141,9 @@ class AuthService:
         ip_address: str | None,
         user_agent: str | None,
     ) -> dict[str, Any]:
-        user = self._c.db.fetchone("SELECT id, email_verified, status FROM users WHERE email = ?", (email.strip().lower(),))
+        user = self._c.db.fetchone(
+            "SELECT id, email_verified, status FROM users WHERE email = ?", (email.strip().lower(),)
+        )
         if not user:
             raise AuthError("Invalid email or verification code.", status_code=400)
         if user["status"] != "active":
@@ -164,8 +175,13 @@ class AuthService:
             raise AuthError("Invalid email or verification code.", status_code=400)
 
         now_iso = utcnow().isoformat()
-        self._c.db.execute("UPDATE otp_challenges SET consumed_at = ? WHERE id = ?", (now_iso, challenge["id"]))
-        self._c.db.execute("UPDATE users SET email_verified = 1, updated_at = ? WHERE id = ?", (now_iso, user["id"]))
+        self._c.db.execute(
+            "UPDATE otp_challenges SET consumed_at = ? WHERE id = ?", (now_iso, challenge["id"])
+        )
+        self._c.db.execute(
+            "UPDATE users SET email_verified = 1, updated_at = ? WHERE id = ?",
+            (now_iso, user["id"]),
+        )
         self._c.audit.log(
             action="auth.email.verified",
             resource_type="user",
@@ -242,7 +258,9 @@ class AuthService:
         mfa_verified = False
         if user["totp_enabled"]:
             if not totp_code:
-                raise AuthError("MFA verification code required.", status_code=401, extra={"mfa_required": True})
+                raise AuthError(
+                    "MFA verification code required.", status_code=401, extra={"mfa_required": True}
+                )
             secret = self._c.crypto.decrypt_column_text(
                 user["totp_secret_ciphertext"],
                 user["totp_secret_iv"],
@@ -351,7 +369,9 @@ class AuthService:
             raise AuthError("Missing refresh token.", status_code=401)
 
         token_hash = sha256_hex(raw_refresh_token)
-        record = self._c.db.fetchone("SELECT * FROM refresh_tokens WHERE token_hash = ?", (token_hash,))
+        record = self._c.db.fetchone(
+            "SELECT * FROM refresh_tokens WHERE token_hash = ?", (token_hash,)
+        )
         if not record:
             raise AuthError("Invalid refresh token.", status_code=401)
 
@@ -372,7 +392,9 @@ class AuthService:
                 user_agent=user_agent,
                 metadata={"compromised_token_id": record["id"]},
             )
-            raise AuthError("Refresh token reuse detected. Session family revoked.", status_code=401)
+            raise AuthError(
+                "Refresh token reuse detected. Session family revoked.", status_code=401
+            )
 
         if datetime.fromisoformat(record["expires_at"]) < now:
             raise AuthError("Refresh token expired.", status_code=401)
@@ -395,8 +417,24 @@ class AuthService:
         )
         return {**new_tokens, "user": self._safe_user_summary(user)}
 
-    def logout(self, raw_refresh_token: str | None, user_id: str | None, ip_address: str | None) -> None:
+    def logout(
+        self,
+        raw_refresh_token: str | None,
+        user_id: str | None,
+        ip_address: str | None,
+        access_token_jti: str | None = None,
+        access_token_exp: int | None = None,
+    ) -> None:
         now_iso = utcnow().isoformat()
+        if access_token_jti and access_token_exp:
+            expires_at = datetime.fromtimestamp(access_token_exp, tz=UTC).isoformat()
+            self._c.db.execute(
+                """
+                INSERT INTO revoked_access_tokens (jti, expires_at) VALUES (?, ?)
+                ON CONFLICT(jti) DO UPDATE SET expires_at = excluded.expires_at
+                """,
+                (access_token_jti, expires_at),
+            )
         if raw_refresh_token:
             rec = self._c.db.fetchone(
                 "SELECT token_family_id, user_id FROM refresh_tokens WHERE token_hash = ?",
@@ -473,7 +511,9 @@ class AuthService:
         if not user or not user["totp_enabled"]:
             raise AuthError("MFA is not enabled.", status_code=400)
         if user["role"] == "admin":
-            raise AuthError("MFA is mandatory for admin accounts and cannot be disabled.", status_code=403)
+            raise AuthError(
+                "MFA is mandatory for admin accounts and cannot be disabled.", status_code=403
+            )
         secret = self._c.crypto.decrypt_column_text(
             user["totp_secret_ciphertext"],
             user["totp_secret_iv"],
@@ -548,11 +588,17 @@ class AuthService:
         if datetime.fromisoformat(challenge["expires_at"]) < utcnow():
             raise AuthError("Phone OTP expired.", status_code=400)
         if sha256_hex(f"phone:{user_id}:{otp_code.strip()}") != challenge["code_hash"]:
-            self._c.db.execute("UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ?", (challenge["id"],))
+            self._c.db.execute(
+                "UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ?", (challenge["id"],)
+            )
             raise AuthError("Invalid phone OTP.", status_code=400)
         now_iso = utcnow().isoformat()
-        self._c.db.execute("UPDATE otp_challenges SET consumed_at = ? WHERE id = ?", (now_iso, challenge["id"]))
-        self._c.db.execute("UPDATE users SET phone_verified = 1, updated_at = ? WHERE id = ?", (now_iso, user_id))
+        self._c.db.execute(
+            "UPDATE otp_challenges SET consumed_at = ? WHERE id = ?", (now_iso, challenge["id"])
+        )
+        self._c.db.execute(
+            "UPDATE users SET phone_verified = 1, updated_at = ? WHERE id = ?", (now_iso, user_id)
+        )
         return {"phone_verified": True}
 
     @staticmethod

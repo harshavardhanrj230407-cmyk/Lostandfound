@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
+from datetime import UTC, datetime
 
 import jwt
-from app.core.container import AppContainer
-from app.core.security import AccessTokenClaims
 from fastapi import Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.core.container import AppContainer
+from app.core.security import AccessTokenClaims
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -38,7 +40,7 @@ def enforce_rate_limit(
     ip_limit: int,
     window_seconds: int = 60,
     user_limit: int | None = None,
-) -> Callable[[Request], None]:
+) -> Callable[..., None]:
     def _dep(request: Request, response: Response) -> None:
         container = get_container(request)
         ip = get_client_ip(request)
@@ -85,6 +87,13 @@ def get_current_user(
         claims: AccessTokenClaims = container.jwt.decode_access_token(token)
     except jwt.InvalidTokenError as exc:
         raise HTTPException(status_code=401, detail="Invalid or expired access token.") from exc
+
+    revoked = container.db.fetchone(
+        "SELECT jti FROM revoked_access_tokens WHERE jti = ? AND expires_at > ?",
+        (claims.jti, datetime.now(UTC).isoformat()),
+    )
+    if revoked:
+        raise HTTPException(status_code=401, detail="Session has been logged out.")
 
     user = container.db.fetchone(
         "SELECT id, email, role, status, email_verified FROM users WHERE id = ?",
@@ -141,7 +150,9 @@ def require_cookie_csrf_only(request: Request) -> None:
             raise HTTPException(status_code=403, detail="CSRF token missing or invalid.")
 
 
-def require_roles(*allowed_roles: str, require_mfa_for_admin: bool = True) -> Callable[[Actor], Actor]:
+def require_roles(
+    *allowed_roles: str, require_mfa_for_admin: bool = True
+) -> Callable[[Actor], Actor]:
     def _dep(actor: Actor = Depends(require_csrf)) -> Actor:
         if actor.role not in allowed_roles:
             raise HTTPException(status_code=403, detail="Insufficient permissions.")
@@ -152,12 +163,18 @@ def require_roles(*allowed_roles: str, require_mfa_for_admin: bool = True) -> Ca
     return _dep
 
 
-def enforce_user_rate_limit(bucket: str, limit: int, window_seconds: int = 3600) -> Callable[[Request, Response, Actor], Actor]:
+def enforce_user_rate_limit(
+    bucket: str, limit: int, window_seconds: int = 3600
+) -> Callable[[Request, Response, Actor], Actor]:
     def _dep(request: Request, response: Response, actor: Actor = Depends(require_csrf)) -> Actor:
         container = get_container(request)
         ip = get_client_ip(request)
-        u_res = container.rate_limiter.check(f"{bucket}:user:{actor.user_id}", limit, window_seconds)
-        ip_res = container.rate_limiter.check(f"{bucket}:ip:{ip}", max(limit, limit + 5), window_seconds)
+        u_res = container.rate_limiter.check(
+            f"{bucket}:user:{actor.user_id}", limit, window_seconds
+        )
+        ip_res = container.rate_limiter.check(
+            f"{bucket}:ip:{ip}", max(limit, limit + 5), window_seconds
+        )
         response.headers["X-RateLimit-Limit"] = str(u_res.limit)
         response.headers["X-RateLimit-Remaining"] = str(u_res.remaining)
         if not u_res.allowed or not ip_res.allowed:

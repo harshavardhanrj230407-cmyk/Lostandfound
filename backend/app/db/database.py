@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 SQLITE_SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -72,6 +73,12 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_refresh_user ON refresh_tokens (user_id);
 CREATE INDEX IF NOT EXISTS idx_refresh_family ON refresh_tokens (token_family_id);
+
+CREATE TABLE IF NOT EXISTS revoked_access_tokens (
+    jti TEXT PRIMARY KEY,
+    expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_revoked_access_expires ON revoked_access_tokens (expires_at);
 
 CREATE TABLE IF NOT EXISTS otp_challenges (
     id TEXT PRIMARY KEY,
@@ -399,7 +406,8 @@ class Database:
             with self._psycopg.connect(self.database_url, row_factory=self._dict_row) as conn:
                 yield conn
         else:
-            assert self._sqlite_conn is not None
+            if self._sqlite_conn is None:
+                raise RuntimeError("SQLite connection is not initialized.")
             with self._lock:
                 yield self._sqlite_conn
 
@@ -426,8 +434,24 @@ class Database:
             cur.execute(adapted, tuple(params))
             return [dict(r) for r in cur.fetchall()]
 
+    def check_connection(self) -> None:
+        if self.is_postgres:
+            try:
+                self.fetchone("SELECT 1 AS ready")
+            except self._psycopg.Error as exc:
+                raise DatabaseUnavailable("PostgreSQL connection failed.") from exc
+        else:
+            try:
+                self.fetchone("SELECT 1 AS ready")
+            except sqlite3.Error as exc:
+                raise DatabaseUnavailable("SQLite connection failed.") from exc
+
     def close(self) -> None:
         if self._sqlite_conn is not None:
             with self._lock:
                 self._sqlite_conn.close()
                 self._sqlite_conn = None
+
+
+class DatabaseUnavailable(RuntimeError):
+    """Raised when the configured database cannot answer a health check."""

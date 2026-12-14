@@ -15,5 +15,6 @@ venv/
 *.log
 *.tsbuildinfo
 coverage/
+.coverage*
 dist/
 build/

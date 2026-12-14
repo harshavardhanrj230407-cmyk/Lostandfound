@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.admin_profile import router as admin_profile_router
@@ -13,6 +13,7 @@ from app.api.reports import router as reports_router
 from app.core.config import Settings, get_settings
 from app.core.container import build_container
 from app.core.middleware import SecurityHeadersMiddleware
+from app.db.database import DatabaseUnavailable
 from app.services.matching import MatchingEngine
 
 
@@ -53,6 +54,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/health", tags=["system"])
     def health() -> dict[str, str]:
         return {"status": "ok", "env": cfg.env}
+
+    @app.get("/ready", tags=["system"])
+    def readiness() -> dict[str, str]:
+        try:
+            container.db.check_connection()
+        except DatabaseUnavailable as exc:
+            raise HTTPException(status_code=503, detail="Database is unavailable.") from exc
+        return {"status": "ready"}
 
     return app
 

@@ -1,61 +1,93 @@
-# FindIt completion checkpoint
+# FindIt hardening checkpoint
 
-## Audit
+## Repository setup
 
-- Backend: FastAPI app, auth/reports, matching, claims/chat/handover, admin,
-  crypto/storage/moderation, SQLite/PostgreSQL database support, worker jobs,
-  and 10 tests covering all four phases are present.
-- Frontend: only Next.js configuration, static assets, and global CSS existed;
-  no pages or reusable UI were present.
-- Duplicate: `backend/frontend` matched all nine files in the root `frontend`
-  byte-for-byte. The root `frontend` is canonical; nothing unique needed merging.
-- Delivery gaps at audit: no root `.gitignore`, `pytest.ini`, README, Docker
-  setup, security documentation, CI workflow, or PR description.
-- Git: the supplied GitHub remote is reachable and has no advertised refs. The
-  local workspace was initialized on `feature/complete-findit` with the
-  requested author identity. Existing local history did not exist. Development
-  key/database/upload artifacts remain local and ignored.
-- The project commit has been pushed to `origin/feature/complete-findit`. No
-  runtime secret/database/upload files were added to Git. Rotate the local dev
-  key only if it was independently shared or exposed.
-- The remote was empty before the push and currently has no separate base
-  branch; the owner must establish/select a base branch before opening a PR.
+- Current branch: `feature/complete-findit`; requested Git author is configured.
+- `main` exists on `origin` at `eab22e0`, and is an ancestor of the feature
+  branch. The remote still reports `feature/complete-findit` as its default;
+  an authenticated settings interface is unavailable, so the owner must select
+  `main` in GitHub Settings.
+- Protected runtime paths (`.env`, `.dev_runtime_keys.json`, databases, and
+  `private_uploads/`) are ignored and untracked. No common credential-format
+  matches were found by the local working-tree/reachable-history scan.
+- `backend/frontend` was confirmed identical to the root `frontend` and removed
+  during the original audit.
 
-## Phases
+## Work completed in this continuation
 
-- Phase 1 audit: complete.
-- Phase 1 test configuration/fixes: complete.
-- Phase 1 auth and reports: implemented before this task; baseline tests pass.
-- Phase 2 matching: implemented before this task; baseline tests pass.
-- Phase 3 verification/chat/handover: implemented before this task; baseline
-  tests pass.
-- Phase 4 admin/security: implemented before this task; baseline tests pass.
-- Frontend and delivery assets: complete; integration checks passing.
+- Added Ruff formatting/linting, Mypy, coverage, dev dependencies, and
+  pre-commit configuration. Reformatted/fixed backend findings and fixed
+  several concrete authorization, token, matching, and storage defects.
+- Logout now revokes the active access-token JTI and refresh-token family.
+- Added SMTP verification delivery, with production configuration validation
+  and mocked adapter tests. Provider failure is explicit and occurs before
+  account creation.
+- S3 configuration now validates bucket/credential pairs, passes optional
+  static credentials, and cannot silently fall back to local disk.
+- External LLM verification is disabled (`FINDIT_LLM_PROVIDER=none` only)
+  until private claim text can be safely redacted.
+- Audit entries omit IP/user-agent and arbitrary free-form metadata; a small
+  counter allow-list remains. Internal actor/resource identifiers remain
+  linkable and must be treated as pseudonymous personal data.
+- Added `/ready`, request-ID validation and structured request completion
+  fields; tightened Dockerfiles to non-root users and pinned runtime image
+  tags, corrected S3 variable names, and added API/frontend health checks.
+- Updated README, security notes, environment example, CI, and this checkpoint.
 
 ## Files changed
 
-- `.gitignore`, `backend/pytest.ini`, backend dependencies, auth dependency and
-  test setup, targeted Phase 1 regression test, and `PROGRESS.md`.
-- Removed `backend/frontend` after verifying all nine files were identical to
-  the root frontend.
-- Added initial Next.js landing/workspace pages and responsive styles.
-- Added README, security threat model, Dockerfiles/Compose, CI workflow, PWA
-  metadata, and updated the Next.js dependency set to remove npm advisories.
-- Added `PR_DESCRIPTION.md` after the branch push.
+- Tooling/configuration: `.gitignore`, `.pre-commit-config.yaml`,
+  `pyproject.toml`, `backend/requirements-dev.txt`, `.github/workflows/ci.yml`.
+- Backend: auth/dependencies, config/container/email/storage/middleware,
+  database/main, audit/auth/admin/chat/embedding/matching/report/verification
+  services, and focused tests.
+- Delivery/docs: Dockerfiles, `docker-compose.yml`, `.env.example`, README,
+  `docs/SECURITY.md`, `PR_DESCRIPTION.md`, and `PROGRESS.md`.
 
-## Tests
+## Validation results
 
-- Full backend test suite: 12 passed; two Starlette cookie deprecation warnings.
-- Direct `pytest` invocation was blocked by Windows Application Control; the
-  Python module invocation ran successfully.
-- Frontend ESLint, TypeScript, production build, and high-severity npm audit
-  pass; zero npm vulnerabilities.
-- Compose YAML parses and Python compilation succeeds. Docker is unavailable,
-  so images and compose startup could not be exercised.
-- Commits `eab22e0` and `4768586` were pushed successfully; the PR description
-  is ready for the repository owner.
+- Backend: `python -m pytest -q backend/tests --cov=backend/app
+  --cov-report=term:skip-covered` — **24 passed**, **80% coverage**
+  (2,947 statements; 584 missed). The requested 85% coverage target is not met.
+- `python -m ruff check backend`, `python -m ruff format --check backend`,
+  `python -m mypy backend/app` — passed.
+- `python -m bandit -r backend/app -q` — passed with narrow inline suppressions
+  for OAuth bearer type, allow-listed SQL identifiers, and offline-only model
+  loading.
+- `python -m pip_audit -r backend/requirements.txt` — no known vulnerabilities.
+- Frontend `npm run lint`, `npx tsc --noEmit`, `npm run build`, and
+  `npm audit --audit-level=high` — passed; zero npm advisories.
+- Compose YAML parses. No common credential-format matches found in the
+  working tree or reachable Git history. Runtime secret/database/upload paths
+  are untracked.
 
-## Known issues and next step
+## Known issues and unverified checks
 
-- Repository owner: create/select a base branch in GitHub, then use
-  `PR_DESCRIPTION.md` to open the pull request.
+- Docker is unavailable, so image builds, Compose health, PostgreSQL/PostGIS/
+  pgvector, Redis/Celery execution, MinIO, and ClamAV were not exercised.
+- The Gitleaks pre-commit hook could not install/run: Windows Application
+  Control blocked its Go executable. The regex scan is only a partial
+  substitute, not a full Gitleaks scan. CI is configured to run Gitleaks.
+- Playwright is not configured and the current frontend uses generic API
+  operation screens; end-to-end account-to-handover/admin flows, screenshots,
+  and mobile/keyboard checks have not been performed.
+- SMTP delivery is implemented; phone OTP delivery and a user-facing
+  verification-code resend flow remain absent. External LLM evaluation is
+  intentionally disabled.
+- Coverage remains below target. PostgreSQL migration execution and schema
+  parity are unverified. MinIO community repositories were archived in 2026;
+  the pinned Compose MinIO service is for local integration only, not a
+  production recommendation.
+- The existing feature branch contains application history based on `main`;
+  this continuation has not yet been committed or pushed. No PR exists.
+
+## Next steps
+
+1. Complete staged secret review, commit the validated hardening changes on
+   `feature/complete-findit`, and push normally after final checks.
+2. Expand tests toward 85% and add Playwright user-flow tests when browser/
+   infrastructure support is available.
+3. Verify Docker/PostgreSQL/Redis/S3 adapters in an environment with Docker;
+   apply and test migrations before production use.
+4. Repository owner: set `main` as default, enable branch protection, and open
+   a PR using `PR_DESCRIPTION.md`.

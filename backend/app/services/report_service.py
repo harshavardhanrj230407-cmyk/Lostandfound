@@ -4,16 +4,21 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.core.captcha import CaptchaVerificationError
 from app.core.container import AppContainer
 from app.core.images import ImageValidationError, process_uploaded_image
-from app.core.moderation import ContentModerationError, MalwareDetectedError, TextModerator
+from app.core.moderation import MalwareDetectedError, TextModerator
 from app.core.security import utcnow
 from app.core.storage import StorageAccessError
-from app.schemas.models import FoundReportCreate, FoundReportUpdate, LostReportCreate, LostReportUpdate
+from app.schemas.models import (
+    FoundReportCreate,
+    FoundReportUpdate,
+    LostReportCreate,
+    LostReportUpdate,
+)
 from app.services.embeddings import average_vectors
 
 
@@ -28,9 +33,13 @@ def _coarse_time_bucket(dt_iso: str) -> str:
     """Coarsen exact timestamps for public listings to protect finder/owner privacy."""
     dt = datetime.fromisoformat(dt_iso)
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     bucket_hour = (dt.hour // 4) * 4
     return f"{dt.strftime('%Y-%m-%d')} ({bucket_hour:02d}:00-{bucket_hour + 4:02d}:00 UTC)"
+
+
+REPORT_TABLES = {"lost": "lost_reports", "found": "found_reports"}
+REPORT_IMAGE_FK_COLUMNS = {"lost": "lost_report_id", "found": "found_report_id"}
 
 
 class ReportService:
@@ -45,11 +54,13 @@ class ReportService:
         marker_text: str,
         report_id: str,
     ) -> list[str]:
+        if table not in REPORT_TABLES.values():
+            raise ValueError("Invalid report table.")
         warnings: list[str] = []
         now = utcnow()
         one_hour_ago = (now - timedelta(hours=1)).isoformat()
         recent_count_row = self._c.db.fetchone(
-            f"SELECT COUNT(*) AS cnt FROM {table} WHERE user_id = ? AND created_at >= ?",
+            f"SELECT COUNT(*) AS cnt FROM {table} WHERE user_id = ? AND created_at >= ?",  # nosec B608 - validated against REPORT_TABLES.
             (user_id, one_hour_ago),
         )
         if recent_count_row and int(recent_count_row["cnt"]) >= 4:
@@ -63,7 +74,7 @@ class ReportService:
 
         day_ago = (now - timedelta(hours=24)).isoformat()
         existing = self._c.db.fetchall(
-            f"SELECT id, description FROM {table} WHERE user_id = ? AND category = ? AND created_at >= ? AND id != ?",
+            f"SELECT id, description FROM {table} WHERE user_id = ? AND category = ? AND created_at >= ? AND id != ?",  # nosec B608 - validated against REPORT_TABLES.
             (user_id, category, day_ago, report_id),
         )
         normalized_marker = marker_text.strip().lower()[:120]
@@ -79,7 +90,9 @@ class ReportService:
                 break
         return warnings
 
-    def _create_auto_flag(self, target_type: str, target_id: str, reason: str, severity: str) -> None:
+    def _create_auto_flag(
+        self, target_type: str, target_id: str, reason: str, severity: str
+    ) -> None:
         self._c.db.execute(
             """
             INSERT INTO flags (id, target_type, target_id, reporter_id, reason, severity, status, created_at)
@@ -105,7 +118,9 @@ class ReportService:
             f"{payload.title} {payload.description} {payload.distinguishing_marks or ''}"
         )
         if not mod.allowed:
-            raise ReportError(mod.reason or "Report rejected by content moderation.", status_code=400)
+            raise ReportError(
+                mod.reason or "Report rejected by content moderation.", status_code=400
+            )
 
         safe_desc = TextModerator.mask_sensitive_numbers(payload.description)
         lost_id = str(uuid.uuid4())
@@ -120,7 +135,8 @@ class ReportService:
             exact_ct, exact_iv, exact_tag = enc_addr.ciphertext, enc_addr.iv, enc_addr.auth_tag
 
         embed_source = " ".join(
-            p for p in [
+            p
+            for p in [
                 payload.category,
                 payload.title,
                 safe_desc,
@@ -129,7 +145,8 @@ class ReportService:
                 payload.size or "",
                 payload.distinguishing_marks or "",
                 payload.approx_area_name,
-            ] if p
+            ]
+            if p
         )
         text_vec = self._c.embeddings.embed_text(embed_source)
 
@@ -153,7 +170,7 @@ class ReportService:
                 payload.color,
                 payload.size,
                 payload.distinguishing_marks,
-                payload.lost_at.astimezone(timezone.utc).isoformat(),
+                payload.lost_at.astimezone(UTC).isoformat(),
                 payload.latitude,
                 payload.longitude,
                 payload.search_radius_km,
@@ -196,9 +213,15 @@ class ReportService:
         )
 
         warnings = list(mod.warnings)
-        warnings.extend(self._check_duplicate_or_spam("lost_reports", user_id, payload.category, safe_desc, lost_id))
+        warnings.extend(
+            self._check_duplicate_or_spam(
+                "lost_reports", user_id, payload.category, safe_desc, lost_id
+            )
+        )
         if mod.flagged:
-            self._create_auto_flag("lost_report", lost_id, "Content moderation alert (URL or ID pattern).", "low")
+            self._create_auto_flag(
+                "lost_report", lost_id, "Content moderation alert (URL or ID pattern).", "low"
+            )
 
         self._c.audit.log(
             action="report.lost.create",
@@ -234,7 +257,9 @@ class ReportService:
             f"{payload.description} {payload.distinguishing_marks or ''} {payload.inspection_notes or ''}"
         )
         if not mod.allowed:
-            raise ReportError(mod.reason or "Report rejected by content moderation.", status_code=400)
+            raise ReportError(
+                mod.reason or "Report rejected by content moderation.", status_code=400
+            )
 
         safe_desc = TextModerator.mask_sensitive_numbers(payload.description)
         found_id = str(uuid.uuid4())
@@ -260,14 +285,16 @@ class ReportService:
             insp_ct, insp_iv, insp_tag = enc_insp.ciphertext, enc_insp.iv, enc_insp.auth_tag
 
         embed_source = " ".join(
-            p for p in [
+            p
+            for p in [
                 payload.category,
                 safe_desc,
                 payload.brand or "",
                 payload.color or "",
                 payload.distinguishing_marks or "",
                 payload.approx_area_name,
-            ] if p
+            ]
+            if p
         )
         text_vec = self._c.embeddings.embed_text(embed_source)
 
@@ -290,7 +317,7 @@ class ReportService:
                 payload.color,
                 payload.brand,
                 payload.distinguishing_marks,
-                payload.found_at.astimezone(timezone.utc).isoformat(),
+                payload.found_at.astimezone(UTC).isoformat(),
                 payload.latitude,
                 payload.longitude,
                 payload.approx_area_name,
@@ -308,9 +335,15 @@ class ReportService:
         )
 
         warnings = list(mod.warnings)
-        warnings.extend(self._check_duplicate_or_spam("found_reports", user_id, payload.category, safe_desc, found_id))
+        warnings.extend(
+            self._check_duplicate_or_spam(
+                "found_reports", user_id, payload.category, safe_desc, found_id
+            )
+        )
         if mod.flagged:
-            self._create_auto_flag("found_report", found_id, "Content moderation alert (URL or ID pattern).", "low")
+            self._create_auto_flag(
+                "found_report", found_id, "Content moderation alert (URL or ID pattern).", "low"
+            )
 
         self._c.audit.log(
             action="report.found.create",
@@ -342,16 +375,19 @@ class ReportService:
         if report_type not in {"lost", "found"}:
             raise ReportError("Invalid report_type.", status_code=400)
 
-        table = "lost_reports" if report_type == "lost" else "found_reports"
-        report = self._c.db.fetchone(f"SELECT id, user_id, category FROM {table} WHERE id = ?", (report_id,))
+        table = REPORT_TABLES[report_type]
+        report = self._c.db.fetchone(
+            f"SELECT id, user_id, category FROM {table} WHERE id = ?",  # nosec B608 - report_type validated above.
+            (report_id,),
+        )
         if not report:
             raise ReportError("Report not found.", status_code=404)
         if report["user_id"] != actor_user_id:
             raise ReportError("You can only upload images to your own report.", status_code=403)
 
-        fk_col = "lost_report_id" if report_type == "lost" else "found_report_id"
+        fk_col = REPORT_IMAGE_FK_COLUMNS[report_type]
         existing = self._c.db.fetchall(
-            f"SELECT id, image_embedding FROM report_images WHERE {fk_col} = ?",
+            f"SELECT id, image_embedding FROM report_images WHERE {fk_col} = ?",  # nosec B608 - report_type validated above.
             (report_id,),
         )
         if len(existing) >= 5:
@@ -360,7 +396,9 @@ class ReportService:
         try:
             scan_res = self._c.malware_scanner.scan_bytes(raw_bytes)
         except MalwareDetectedError as exc:
-            self._create_auto_flag("user", actor_user_id, f"Malware upload rejected: {exc}", "critical")
+            self._create_auto_flag(
+                "user", actor_user_id, f"Malware upload rejected: {exc}", "critical"
+            )
             raise ReportError(str(exc), status_code=400) from exc
 
         try:
@@ -409,11 +447,13 @@ class ReportService:
             ),
         )
 
-        all_vecs = [json.loads(r["image_embedding"]) for r in existing if r.get("image_embedding")] + [img_vec]
+        all_vecs = [
+            json.loads(r["image_embedding"]) for r in existing if r.get("image_embedding")
+        ] + [img_vec]
         avg_vec = average_vectors(all_vecs)
         if avg_vec is not None:
             self._c.db.execute(
-                f"UPDATE {table} SET image_embedding = ?, updated_at = ? WHERE id = ?",
+                f"UPDATE {table} SET image_embedding = ?, updated_at = ? WHERE id = ?",  # nosec B608 - report_type validated above.
                 (json.dumps(avg_vec), now_iso, report_id),
             )
 
@@ -442,7 +482,9 @@ class ReportService:
             "signed_url": self._c.storage.sign_media_url(image_id, actor_user_id),
         }
 
-    def list_public_found(self, category: str | None = None, limit: int = 30) -> list[dict[str, Any]]:
+    def list_public_found(
+        self, category: str | None = None, limit: int = 30
+    ) -> list[dict[str, Any]]:
         limit = max(1, min(100, limit))
         if category:
             rows = self._c.db.fetchall(
@@ -480,7 +522,9 @@ class ReportService:
             for r in rows
         ]
 
-    def list_public_lost(self, category: str | None = None, limit: int = 30) -> list[dict[str, Any]]:
+    def list_public_lost(
+        self, category: str | None = None, limit: int = 30
+    ) -> list[dict[str, Any]]:
         limit = max(1, min(100, limit))
         if category:
             rows = self._c.db.fetchall(
@@ -535,12 +579,16 @@ class ReportService:
         )
         return {"lost_reports": lost, "found_reports": found}
 
-    def get_lost_report_detail(self, report_id: str, actor_user_id: str, actor_role: str) -> dict[str, Any]:
+    def get_lost_report_detail(
+        self, report_id: str, actor_user_id: str, actor_role: str
+    ) -> dict[str, Any]:
         row = self._c.db.fetchone("SELECT * FROM lost_reports WHERE id = ?", (report_id,))
         if not row:
             raise ReportError("Lost report not found.", status_code=404)
         if row["user_id"] != actor_user_id and actor_role not in {"moderator", "admin"}:
-            raise ReportError("Forbidden: cannot access another user's lost report.", status_code=403)
+            raise ReportError(
+                "Forbidden: cannot access another user's lost report.", status_code=403
+            )
 
         exact_addr = None
         if row["exact_address_ciphertext"]:
@@ -554,7 +602,9 @@ class ReportService:
         # Private proof is decrypted ONLY for owner (never implicitly exposed even in admin listings without audit)
         private_proof = None
         if row["user_id"] == actor_user_id:
-            proof_row = self._c.db.fetchone("SELECT * FROM private_proofs WHERE lost_report_id = ?", (report_id,))
+            proof_row = self._c.db.fetchone(
+                "SELECT * FROM private_proofs WHERE lost_report_id = ?", (report_id,)
+            )
             if proof_row:
                 private_proof = self._c.crypto.decrypt_envelope_json(
                     proof_row["ciphertext"],
@@ -604,12 +654,16 @@ class ReportService:
             "updated_at": row["updated_at"],
         }
 
-    def get_found_report_detail(self, report_id: str, actor_user_id: str, actor_role: str) -> dict[str, Any]:
+    def get_found_report_detail(
+        self, report_id: str, actor_user_id: str, actor_role: str
+    ) -> dict[str, Any]:
         row = self._c.db.fetchone("SELECT * FROM found_reports WHERE id = ?", (report_id,))
         if not row:
             raise ReportError("Found report not found.", status_code=404)
         if row["user_id"] != actor_user_id and actor_role not in {"moderator", "admin"}:
-            raise ReportError("Forbidden: cannot access another user's found report.", status_code=403)
+            raise ReportError(
+                "Forbidden: cannot access another user's found report.", status_code=403
+            )
 
         held_details = None
         if row["held_at_details_ciphertext"]:
@@ -697,7 +751,20 @@ class ReportService:
         reward = fields.get("reward_amount", row["reward_amount"])
         now_iso = utcnow().isoformat()
 
-        embed_source = " ".join(p for p in [row["category"], title, description, brand or "", color or "", size or "", marks or "", row["approx_area_name"]] if p)
+        embed_source = " ".join(
+            p
+            for p in [
+                row["category"],
+                title,
+                description,
+                brand or "",
+                color or "",
+                size or "",
+                marks or "",
+                row["approx_area_name"],
+            ]
+            if p
+        )
         text_vec = self._c.embeddings.embed_text(embed_source)
 
         self._c.db.execute(
@@ -708,7 +775,19 @@ class ReportService:
                 text_embedding = ?, updated_at = ?
             WHERE id = ?
             """,
-            (title, description, brand, color, size, marks, radius, reward, json.dumps(text_vec), now_iso, report_id),
+            (
+                title,
+                description,
+                brand,
+                color,
+                size,
+                marks,
+                radius,
+                reward,
+                json.dumps(text_vec),
+                now_iso,
+                report_id,
+            ),
         )
 
         if payload.private_proof is not None:
@@ -722,7 +801,15 @@ class ReportService:
                 SET ciphertext = ?, iv = ?, auth_tag = ?, wrapped_dek = ?, key_version = ?, updated_at = ?
                 WHERE lost_report_id = ?
                 """,
-                (sealed.ciphertext, sealed.iv, sealed.auth_tag, sealed.wrapped_dek, sealed.key_version, now_iso, report_id),
+                (
+                    sealed.ciphertext,
+                    sealed.iv,
+                    sealed.auth_tag,
+                    sealed.wrapped_dek,
+                    sealed.key_version,
+                    now_iso,
+                    report_id,
+                ),
             )
 
         self._c.audit.log(
@@ -732,7 +819,10 @@ class ReportService:
             actor_user_id=actor_user_id,
             actor_role=actor_role,
             ip_address=ip_address,
-            metadata={"updated_fields": list(fields.keys()) + (["private_proof"] if payload.private_proof else [])},
+            metadata={
+                "updated_fields": list(fields.keys())
+                + (["private_proof"] if payload.private_proof else [])
+            },
         )
         return {"id": report_id, "updated": True}
 
@@ -755,7 +845,9 @@ class ReportService:
         desc = payload.description if payload.description is not None else row["description"]
         color = payload.color if payload.color is not None else row["color"]
         brand = payload.brand if payload.brand is not None else row["brand"]
-        held_type = payload.held_at_type if payload.held_at_type is not None else row["held_at_type"]
+        held_type = (
+            payload.held_at_type if payload.held_at_type is not None else row["held_at_type"]
+        )
 
         mod = TextModerator.moderate_public_report(f"{desc} {payload.inspection_notes or ''}")
         if not mod.allowed:
@@ -766,17 +858,41 @@ class ReportService:
         public_summary = f"{color_prefix}{row['category']} found near {row['approx_area_name']}"
         now_iso = utcnow().isoformat()
 
-        held_ct, held_iv, held_tag = row["held_at_details_ciphertext"], row["held_at_details_iv"], row["held_at_details_tag"]
+        held_ct, held_iv, held_tag = (
+            row["held_at_details_ciphertext"],
+            row["held_at_details_iv"],
+            row["held_at_details_tag"],
+        )
         if payload.held_at_details is not None:
-            enc = self._c.crypto.encrypt_column_text(payload.held_at_details, aad=f"found_reports:held:{report_id}:{row['user_id']}")
+            enc = self._c.crypto.encrypt_column_text(
+                payload.held_at_details, aad=f"found_reports:held:{report_id}:{row['user_id']}"
+            )
             held_ct, held_iv, held_tag = enc.ciphertext, enc.iv, enc.auth_tag
 
-        insp_ct, insp_iv, insp_tag = row["inspection_notes_ciphertext"], row["inspection_notes_iv"], row["inspection_notes_tag"]
+        insp_ct, insp_iv, insp_tag = (
+            row["inspection_notes_ciphertext"],
+            row["inspection_notes_iv"],
+            row["inspection_notes_tag"],
+        )
         if payload.inspection_notes is not None:
-            enc_i = self._c.crypto.encrypt_column_text(payload.inspection_notes, aad=f"found_reports:inspection:{report_id}:{row['user_id']}")
+            enc_i = self._c.crypto.encrypt_column_text(
+                payload.inspection_notes,
+                aad=f"found_reports:inspection:{report_id}:{row['user_id']}",
+            )
             insp_ct, insp_iv, insp_tag = enc_i.ciphertext, enc_i.iv, enc_i.auth_tag
 
-        embed_source = " ".join(p for p in [row["category"], desc, brand or "", color or "", row["distinguishing_marks"] or "", row["approx_area_name"]] if p)
+        embed_source = " ".join(
+            p
+            for p in [
+                row["category"],
+                desc,
+                brand or "",
+                color or "",
+                row["distinguishing_marks"] or "",
+                row["approx_area_name"],
+            ]
+            if p
+        )
         text_vec = self._c.embeddings.embed_text(embed_source)
 
         self._c.db.execute(
@@ -789,10 +905,20 @@ class ReportService:
             WHERE id = ?
             """,
             (
-                public_summary, desc, color, brand, held_type,
-                held_ct, held_iv, held_tag,
-                insp_ct, insp_iv, insp_tag,
-                json.dumps(text_vec), now_iso, report_id,
+                public_summary,
+                desc,
+                color,
+                brand,
+                held_type,
+                held_ct,
+                held_iv,
+                held_tag,
+                insp_ct,
+                insp_iv,
+                insp_tag,
+                json.dumps(text_vec),
+                now_iso,
+                report_id,
             ),
         )
         self._c.audit.log(
@@ -820,10 +946,7 @@ class ReportService:
         if not img:
             raise ReportError("Image not found.", status_code=404)
 
-        authorized = (
-            img["uploader_id"] == actor_user_id
-            or actor_role in {"moderator", "admin"}
-        )
+        authorized = img["uploader_id"] == actor_user_id or actor_role in {"moderator", "admin"}
         if not authorized and img["found_report_id"]:
             # Only verified/handover claims allow the claimant to view found item photos
             claim = self._c.db.fetchone(
@@ -847,7 +970,9 @@ class ReportService:
             authorized = claim is not None
 
         if not authorized:
-            raise ReportError("Forbidden: not authorized to access this private image.", status_code=403)
+            raise ReportError(
+                "Forbidden: not authorized to access this private image.", status_code=403
+            )
 
         try:
             data = self._c.storage.get_object(img["storage_key"])

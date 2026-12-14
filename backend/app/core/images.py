@@ -49,7 +49,9 @@ def detect_image_mime_from_magic(raw: bytes) -> str:
         return "image/png"
     if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
         return "image/webp"
-    raise ImageValidationError("Unsupported or spoofed image format (only JPEG, PNG, WEBP allowed).")
+    raise ImageValidationError(
+        "Unsupported or spoofed image format (only JPEG, PNG, WEBP allowed)."
+    )
 
 
 def _apply_document_blur_mask(img: Image.Image) -> Image.Image:
@@ -95,7 +97,11 @@ def process_uploaded_image(
             if transposed.width > MAX_DIMENSION or transposed.height > MAX_DIMENSION:
                 transposed.thumbnail((MAX_DIMENSION, MAX_DIMENSION), Image.Resampling.LANCZOS)
 
-            target_mode = "RGBA" if (mime_type in {"image/png", "image/webp"} and "A" in transposed.getbands()) else "RGB"
+            target_mode = (
+                "RGBA"
+                if (mime_type in {"image/png", "image/webp"} and "A" in transposed.getbands())
+                else "RGB"
+            )
             converted = transposed.convert(target_mode)
 
             # Rebuild clean image from raw pixel bytes so ZERO EXIF/XMP/IPTC/GPS chunks survive

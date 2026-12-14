@@ -12,15 +12,18 @@ from __future__ import annotations
 
 import hashlib
 import io
-import math
+import logging
 import re
-from typing import Iterable
+from collections.abc import Iterable
+from typing import Any
 
 import numpy as np
 from PIL import Image
 
 TEXT_DIM = 384
 IMAGE_DIM = 512
+logger = logging.getLogger(__name__)
+MODEL_LOAD_ERRORS = (ImportError, OSError, RuntimeError, ValueError, ConnectionError)
 
 # Domain-aware synonym normalization so semantic phrasing aligns across lost/found descriptions
 SYNONYM_MAP: dict[str, str] = {
@@ -116,9 +119,9 @@ class EmbeddingService:
 
     def __init__(self, backend: str = "auto") -> None:
         self._backend = backend
-        self._st_model = None
-        self._clip_model = None
-        self._clip_processor = None
+        self._st_model: Any = None
+        self._clip_model: Any = None
+        self._clip_processor: Any = None
         self._tried_models = False
 
     def _maybe_load_models(self) -> None:
@@ -129,15 +132,29 @@ class EmbeddingService:
             try:
                 from sentence_transformers import SentenceTransformer  # type: ignore
 
-                self._st_model = SentenceTransformer("all-MiniLM-L6-v2", local_files_only=(self._backend == "auto"))
-            except Exception:
+                self._st_model = SentenceTransformer(
+                    "all-MiniLM-L6-v2", local_files_only=(self._backend == "auto")
+                )
+            except MODEL_LOAD_ERRORS as exc:
+                logger.warning(
+                    "Text embedding model unavailable (%s); using deterministic fallback.",
+                    type(exc).__name__,
+                )
                 self._st_model = None
             try:
                 from transformers import CLIPModel, CLIPProcessor  # type: ignore
 
-                self._clip_processor = CLIPProcessor.from_pretrained("openai/clip-vit-base-patch32", local_files_only=True)
-                self._clip_model = CLIPModel.from_pretrained("openai/clip-vit-base-patch32", local_files_only=True)
-            except Exception:
+                self._clip_processor = CLIPProcessor.from_pretrained(
+                    "openai/clip-vit-base-patch32", local_files_only=True
+                )  # nosec B615 - local_files_only forbids network downloads.
+                self._clip_model = CLIPModel.from_pretrained(
+                    "openai/clip-vit-base-patch32", local_files_only=True
+                )  # nosec B615 - local_files_only forbids network downloads.
+            except MODEL_LOAD_ERRORS as exc:
+                logger.warning(
+                    "Image embedding model unavailable (%s); using deterministic fallback.",
+                    type(exc).__name__,
+                )
                 self._clip_model = None
                 self._clip_processor = None
         elif self._backend == "auto":
@@ -145,8 +162,12 @@ class EmbeddingService:
             try:
                 from sentence_transformers import SentenceTransformer  # type: ignore
 
-                self._st_model = SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True)
-            except Exception:
+                self._st_model = SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True)  # nosec B615 - local_files_only forbids network downloads.
+            except MODEL_LOAD_ERRORS as exc:
+                logger.warning(
+                    "Cached text embedding model unavailable (%s); using deterministic fallback.",
+                    type(exc).__name__,
+                )
                 self._st_model = None
 
     def embed_text(self, text: str) -> list[float]:
@@ -171,7 +192,7 @@ class EmbeddingService:
             # Subword character 3-grams handle typos & variants
             padded = f"<{tok}>"
             for j in range(max(0, len(padded) - 2)):
-                _add_feature(f"c3:{padded[j:j+3]}", 0.45)
+                _add_feature(f"c3:{padded[j : j + 3]}", 0.45)
 
         norm = float(np.linalg.norm(vec))
         if norm > 1e-8:
@@ -201,17 +222,25 @@ class EmbeddingService:
             hist /= max(1.0, float(hist.sum()))
 
             # 2) 8x8 spatial RGB average blocks -> 192 dims
-            grid_rgb = np.asarray(rgb.resize((8, 8), Image.Resampling.BILINEAR), dtype=np.float32) / 255.0
+            grid_rgb = (
+                np.asarray(rgb.resize((8, 8), Image.Resampling.BILINEAR), dtype=np.float32) / 255.0
+            )
             spatial_rgb = grid_rgb.reshape(-1)  # 192
 
             # 3) 16x16 grayscale gradient/edge map -> 256 dims
-            gray = np.asarray(rgb.convert("L").resize((17, 17), Image.Resampling.BILINEAR), dtype=np.float32) / 255.0
+            gray = (
+                np.asarray(
+                    rgb.convert("L").resize((17, 17), Image.Resampling.BILINEAR), dtype=np.float32
+                )
+                / 255.0
+            )
             gx = np.abs(gray[:16, 1:] - gray[:16, :16])
             gy = np.abs(gray[1:, :16] - gray[:16, :16])
             edges = np.sqrt(gx * gx + gy * gy).reshape(-1)  # 256
 
             feat = np.concatenate([hist * 3.0, spatial_rgb, edges], axis=0)
-            assert feat.shape[0] == IMAGE_DIM
+            if feat.shape[0] != IMAGE_DIM:
+                raise ValueError("Deterministic image embedding has an unexpected dimension.")
             norm = float(np.linalg.norm(feat))
             if norm > 1e-8:
                 feat /= norm

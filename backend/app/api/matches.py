@@ -43,7 +43,9 @@ def trigger_rematch_all(
     return {"matches_processed": count}
 
 
-@router.get("/notifications", dependencies=[Depends(enforce_rate_limit("notifications.list", 60, 60))])
+@router.get(
+    "/notifications", dependencies=[Depends(enforce_rate_limit("notifications.list", 60, 60))]
+)
 def list_notifications(request: Request, actor: Actor = Depends(get_current_user)) -> dict:
     db = get_container(request).db
     rows = db.fetchall(
@@ -53,7 +55,10 @@ def list_notifications(request: Request, actor: Actor = Depends(get_current_user
     return {"notifications": rows}
 
 
-@router.post("/notifications/{notification_id}/read", dependencies=[Depends(enforce_rate_limit("notifications.read", 60, 60))])
+@router.post(
+    "/notifications/{notification_id}/read",
+    dependencies=[Depends(enforce_rate_limit("notifications.read", 60, 60))],
+)
 def mark_notification_read(
     notification_id: str,
     request: Request,

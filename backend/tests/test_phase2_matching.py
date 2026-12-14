@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from tests.conftest import make_sample_jpeg_with_exif, register_and_login
 
 
 def test_matching_hard_filters_and_blind_notifications(app_ctx):
-    _, client, container = app_ctx
+    _, client, _container = app_ctx
     owner = register_and_login(client, "owner.m@example.com")
     finder = register_and_login(client, "finder.m@example.com")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     lost_at = (now - timedelta(hours=5)).isoformat()
     found_after = (now - timedelta(hours=2)).isoformat()
     found_before = (now - timedelta(hours=10)).isoformat()
@@ -38,7 +38,7 @@ def test_matching_hard_filters_and_blind_notifications(app_ctx):
         },
     )
     assert l_resp.status_code == 201
-    lost_id = l_resp.json()["id"]
+    l_resp.json()["id"]
 
     # Hard filter A: Wrong category -> 0 matches
     f_cat = client.post(
@@ -138,8 +138,12 @@ def test_matching_hard_filters_and_blind_notifications(app_ctx):
     assert "3 HDFC cards" not in str(finder_matches[0])
     assert "owner.m@example.com" not in str(finder_matches[0])
 
-    owner_notifs = client.get("/api/v1/notifications", headers=owner["headers"]).json()["notifications"]
-    finder_notifs = client.get("/api/v1/notifications", headers=finder["headers"]).json()["notifications"]
+    owner_notifs = client.get("/api/v1/notifications", headers=owner["headers"]).json()[
+        "notifications"
+    ]
+    finder_notifs = client.get("/api/v1/notifications", headers=finder["headers"]).json()[
+        "notifications"
+    ]
     assert len(owner_notifs) == 1
     assert len(finder_notifs) == 1
     assert "finder.m@example.com" not in owner_notifs[0]["body"]
@@ -151,7 +155,7 @@ def test_matching_with_images_and_edit_rematch(app_ctx):
     owner = register_and_login(client, "owner.img@example.com")
     finder = register_and_login(client, "finder.img@example.com")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     lost_resp = client.post(
         "/api/v1/reports/lost",
         headers=owner["headers"],
@@ -191,16 +195,22 @@ def test_matching_with_images_and_edit_rematch(app_ctx):
 
     # Attach similar blue photos to both lost and found reports
     blue_jpg = make_sample_jpeg_with_exif(color=(25, 65, 190))
-    assert client.post(
-        f"/api/v1/reports/lost/{lost_id}/images",
-        headers=owner["headers"],
-        files={"file": ("lost_bag.jpg", blue_jpg, "image/jpeg")},
-    ).status_code == 201
-    assert client.post(
-        f"/api/v1/reports/found/{found_id}/images",
-        headers=finder["headers"],
-        files={"file": ("found_bag.jpg", blue_jpg, "image/jpeg")},
-    ).status_code == 201
+    assert (
+        client.post(
+            f"/api/v1/reports/lost/{lost_id}/images",
+            headers=owner["headers"],
+            files={"file": ("lost_bag.jpg", blue_jpg, "image/jpeg")},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/v1/reports/found/{found_id}/images",
+            headers=finder["headers"],
+            files={"file": ("found_bag.jpg", blue_jpg, "image/jpeg")},
+        ).status_code
+        == 201
+    )
 
     # Owner edits report adding brand + fuller description -> automatic rematch runs
     edit_resp = client.patch(

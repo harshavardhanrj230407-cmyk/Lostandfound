@@ -168,7 +168,9 @@ class FoundReportCreate(BaseModel):
     def trim_req(cls, v: str) -> str:
         return " ".join(v.strip().split())
 
-    @field_validator("color", "brand", "distinguishing_marks", "held_at_details", "inspection_notes")
+    @field_validator(
+        "color", "brand", "distinguishing_marks", "held_at_details", "inspection_notes"
+    )
     @classmethod
     def trim_opt(cls, v: str | None) -> str | None:
         return _clean_text(v)

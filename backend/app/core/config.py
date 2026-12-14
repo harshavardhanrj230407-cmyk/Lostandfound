@@ -46,14 +46,17 @@ def _load_or_create_dev_keys(keyfile: Path) -> dict[str, str]:
     if keyfile.exists():
         try:
             data = json.loads(keyfile.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and all(k in data for k in [
-                "FINDIT_JWT_SECRET",
-                "FINDIT_CSRF_SECRET",
-                "FINDIT_PII_HMAC_KEY",
-                "FINDIT_KMS_MASTER_KEY_B64",
-                "FINDIT_MEDIA_SIGNING_SECRET",
-                "FINDIT_HANDOVER_PEPPER",
-            ]):
+            if isinstance(data, dict) and all(
+                k in data
+                for k in [
+                    "FINDIT_JWT_SECRET",
+                    "FINDIT_CSRF_SECRET",
+                    "FINDIT_PII_HMAC_KEY",
+                    "FINDIT_KMS_MASTER_KEY_B64",
+                    "FINDIT_MEDIA_SIGNING_SECRET",
+                    "FINDIT_HANDOVER_PEPPER",
+                ]
+            ):
                 return {k: str(v) for k, v in data.items()}
         except (OSError, ValueError):
             pass
@@ -107,10 +110,19 @@ class Settings:
     s3_bucket: str | None
     s3_endpoint_url: str | None
     s3_region: str
+    s3_access_key_id: str | None
+    s3_secret_access_key: str | None
     signed_url_ttl_seconds: int
 
     captcha_provider: str
     captcha_secret: str | None
+    email_provider: str
+    email_from: str
+    smtp_host: str | None
+    smtp_port: int
+    smtp_username: str | None
+    smtp_password: str | None
+    smtp_starttls: bool
     clamav_host: str | None
     clamav_port: int
     clamav_required: bool
@@ -125,7 +137,6 @@ class Settings:
     embedding_backend: str
 
     llm_provider: str
-    gemini_api_key: str | None
 
     retention_days: int
     verification_max_attempts: int
@@ -151,7 +162,9 @@ def build_settings() -> Settings:
         raise RuntimeError("FINDIT_ALLOW_EPHEMERAL_DEV_SECRETS must be false in production.")
 
     backend_root = Path(__file__).resolve().parents[2]
-    dev_keys = _load_or_create_dev_keys(backend_root / ".dev_runtime_keys.json") if allow_ephemeral else {}
+    dev_keys = (
+        _load_or_create_dev_keys(backend_root / ".dev_runtime_keys.json") if allow_ephemeral else {}
+    )
 
     def _secret(name: str, min_len: int = 32) -> str:
         val = os.environ.get(name) or dev_keys.get(name) or ""
@@ -175,7 +188,9 @@ def build_settings() -> Settings:
     media_signing_secret = _secret("FINDIT_MEDIA_SIGNING_SECRET")
     handover_pepper = _secret("FINDIT_HANDOVER_PEPPER")
 
-    cookie_secure = _parse_bool(os.environ.get("FINDIT_COOKIE_SECURE"), default=(env == "production"))
+    cookie_secure = _parse_bool(
+        os.environ.get("FINDIT_COOKIE_SECURE"), default=(env == "production")
+    )
     if env == "production" and not cookie_secure:
         raise RuntimeError("FINDIT_COOKIE_SECURE must be true in production.")
 
@@ -183,12 +198,54 @@ def build_settings() -> Settings:
     if env == "production" and captcha_provider == "dev":
         raise RuntimeError("FINDIT_CAPTCHA_PROVIDER cannot be 'dev' in production.")
 
+    email_provider = (
+        os.environ.get("FINDIT_EMAIL_PROVIDER", "smtp" if env == "production" else "dev")
+        .strip()
+        .lower()
+    )
+    if email_provider not in {"dev", "smtp"}:
+        raise RuntimeError("FINDIT_EMAIL_PROVIDER must be 'dev' or 'smtp'.")
+    if env == "production" and email_provider != "smtp":
+        raise RuntimeError("FINDIT_EMAIL_PROVIDER must be 'smtp' in production.")
+    smtp_host = os.environ.get("FINDIT_SMTP_HOST") or None
+    email_from = os.environ.get("FINDIT_EMAIL_FROM", "no-reply@findit.invalid").strip()
+    smtp_username = os.environ.get("FINDIT_SMTP_USERNAME") or None
+    smtp_password = os.environ.get("FINDIT_SMTP_PASSWORD") or None
+    smtp_starttls = _parse_bool(os.environ.get("FINDIT_SMTP_STARTTLS"), default=True)
+    if email_provider == "smtp" and (not smtp_host or "@" not in email_from):
+        raise RuntimeError("SMTP requires FINDIT_SMTP_HOST and a valid FINDIT_EMAIL_FROM.")
+    if bool(smtp_username) != bool(smtp_password):
+        raise RuntimeError(
+            "FINDIT_SMTP_USERNAME and FINDIT_SMTP_PASSWORD must be configured together."
+        )
+    if env == "production" and not smtp_starttls:
+        raise RuntimeError("FINDIT_SMTP_STARTTLS must be true in production.")
+
     default_db = f"sqlite:///{(backend_root / 'findit_dev.db').as_posix()}"
     database_url = os.environ.get("FINDIT_DATABASE_URL", default_db).strip()
 
     local_storage = Path(
         os.environ.get("FINDIT_LOCAL_STORAGE_DIR", str(backend_root / "private_uploads"))
     ).resolve()
+    storage_backend = os.environ.get("FINDIT_STORAGE_BACKEND", "local").strip().lower()
+    if storage_backend not in {"local", "s3"}:
+        raise RuntimeError("FINDIT_STORAGE_BACKEND must be 'local' or 's3'.")
+    s3_bucket = os.environ.get("FINDIT_S3_BUCKET") or None
+    s3_access_key_id = os.environ.get("FINDIT_S3_ACCESS_KEY_ID") or None
+    s3_secret_access_key = os.environ.get("FINDIT_S3_SECRET_ACCESS_KEY") or None
+    if storage_backend == "s3" and not s3_bucket:
+        raise RuntimeError("FINDIT_S3_BUCKET is required when FINDIT_STORAGE_BACKEND=s3.")
+    if bool(s3_access_key_id) != bool(s3_secret_access_key):
+        raise RuntimeError(
+            "FINDIT_S3_ACCESS_KEY_ID and FINDIT_S3_SECRET_ACCESS_KEY must be configured together."
+        )
+
+    llm_provider = os.environ.get("FINDIT_LLM_PROVIDER", "none").strip().lower()
+    if llm_provider != "none":
+        raise RuntimeError(
+            "Only FINDIT_LLM_PROVIDER=none is currently supported to prevent private claim data "
+            "from being sent to third-party services."
+        )
 
     w_text = float(os.environ.get("FINDIT_WEIGHT_TEXT", "0.40"))
     w_img = float(os.environ.get("FINDIT_WEIGHT_IMAGE", "0.30"))
@@ -222,14 +279,23 @@ def build_settings() -> Settings:
         refresh_token_ttl_days=int(os.environ.get("FINDIT_REFRESH_TOKEN_TTL_DAYS", "7")),
         cookie_secure=cookie_secure,
         cookie_samesite="strict",
-        storage_backend=os.environ.get("FINDIT_STORAGE_BACKEND", "local").strip().lower(),
+        storage_backend=storage_backend,
         local_storage_dir=local_storage,
-        s3_bucket=os.environ.get("FINDIT_S3_BUCKET") or None,
+        s3_bucket=s3_bucket,
         s3_endpoint_url=os.environ.get("FINDIT_S3_ENDPOINT_URL") or None,
         s3_region=os.environ.get("FINDIT_S3_REGION", "ap-south-1"),
+        s3_access_key_id=s3_access_key_id,
+        s3_secret_access_key=s3_secret_access_key,
         signed_url_ttl_seconds=int(os.environ.get("FINDIT_SIGNED_URL_TTL_SECONDS", "300")),
         captcha_provider=captcha_provider,
         captcha_secret=os.environ.get("FINDIT_CAPTCHA_SECRET") or None,
+        email_provider=email_provider,
+        email_from=email_from,
+        smtp_host=smtp_host,
+        smtp_port=int(os.environ.get("FINDIT_SMTP_PORT", "587")),
+        smtp_username=smtp_username,
+        smtp_password=smtp_password,
+        smtp_starttls=smtp_starttls,
         clamav_host=os.environ.get("FINDIT_CLAMAV_HOST") or None,
         clamav_port=int(os.environ.get("FINDIT_CLAMAV_PORT", "3310")),
         clamav_required=_parse_bool(os.environ.get("FINDIT_CLAMAV_REQUIRED"), default=False),
@@ -241,8 +307,7 @@ def build_settings() -> Settings:
         weight_time=w_time,
         weight_attributes=w_attr,
         embedding_backend=os.environ.get("FINDIT_EMBEDDING_BACKEND", "auto").strip().lower(),
-        llm_provider=os.environ.get("FINDIT_LLM_PROVIDER", "none").strip().lower(),
-        gemini_api_key=os.environ.get("GEMINI_API_KEY") or None,
+        llm_provider=llm_provider,
         retention_days=int(os.environ.get("FINDIT_RETENTION_DAYS", "90")),
         verification_max_attempts=int(os.environ.get("FINDIT_VERIFICATION_MAX_ATTEMPTS", "3")),
         verification_lockout_hours=int(os.environ.get("FINDIT_VERIFICATION_LOCKOUT_HOURS", "24")),
