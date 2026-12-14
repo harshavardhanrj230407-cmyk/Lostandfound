@@ -18,6 +18,8 @@
 - The project commit has been pushed to `origin/feature/complete-findit`. No
   runtime secret/database/upload files were added to Git. Rotate the local dev
   key only if it was independently shared or exposed.
+- The remote was empty before the push and currently has no separate base
+  branch; the owner must establish/select a base branch before opening a PR.
 
 ## Phases
 
@@ -50,10 +52,10 @@
   pass; zero npm vulnerabilities.
 - Compose YAML parses and Python compilation succeeds. Docker is unavailable,
   so images and compose startup could not be exercised.
-- Commit `eab22e0` was pushed successfully; the PR description is ready for the
-  repository owner to open the GitHub pull request.
+- Commits `eab22e0` and `4768586` were pushed successfully; the PR description
+  is ready for the repository owner.
 
 ## Known issues and next step
 
-- Commit and push the PR description/checkpoint update, then open the GitHub
-  pull request manually.
+- Repository owner: create/select a base branch in GitHub, then use
+  `PR_DESCRIPTION.md` to open the pull request.
