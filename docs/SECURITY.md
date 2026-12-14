@@ -1,0 +1,54 @@
+# Security controls and threat model
+
+This maps current controls to the OWASP Top 10 (2021) and records FindIt's main
+threat scenarios. It describes code in this workspace; provider operations and
+deployment controls must be configured by the operator.
+
+## OWASP Top 10 control map
+
+| Risk | Controls and location |
+| --- | --- |
+| A01 Broken Access Control | Central dependencies in `backend/app/api/dependencies.py`; ownership checks in report/claim/chat services; moderator/admin gates and admin MFA in `backend/app/api/admin_profile.py`. |
+| A02 Cryptographic Failures | AES-GCM envelope encryption and key-version support in `backend/app/core/crypto.py`; strict secret validation in `backend/app/core/config.py`; Argon2id, signed JWTs, refresh-token rotation and CSRF HMAC in `backend/app/core/security.py`. |
+| A03 Injection | Pydantic request schemas in `backend/app/schemas/models.py`; parameterized SQL in `backend/app/db/database.py` and service methods. Never interpolate user-controlled SQL or identifiers. |
+| A04 Insecure Design | Vague public listings, private proof separation, claim attempt limits, identity-blind notifications, safe-handover guidance and consent handling in report/verification/chat services. |
+| A05 Security Misconfiguration | Security response headers in `backend/app/core/middleware.py`; strict CORS allow-list and production validation in `backend/app/core/config.py` and `backend/app/main.py`. |
+| A06 Vulnerable and Outdated Components | Dependency lower bounds in `backend/requirements.txt` and `frontend/package.json`; CI runs `pip-audit` and `npm audit`. Review advisories before release. |
+| A07 Identification and Authentication Failures | Argon2id, email verification, TOTP, lockout, refresh rotation/reuse detection, HttpOnly cookies and MFA role checks in `backend/app/services/auth_service.py` and `backend/app/core/security.py`. |
+| A08 Software and Data Integrity Failures | Hash-linked audit events in `backend/app/services/audit.py`; image MIME/magic-byte checks and malware scanning in `backend/app/core/images.py` and `backend/app/core/moderation.py`; CI secret scanning. |
+| A09 Security Logging and Monitoring Failures | Append-only admin audit logs, request IDs, moderation queue and flags. Operators still need centralized alerting, retention and access review. |
+| A10 Server-Side Request Forgery | CAPTCHA adapter uses fixed provider endpoints and bounded timeouts in `backend/app/core/captcha.py`; S3 endpoints are configuration-controlled. Restrict outbound access and reject arbitrary fetch URLs. |
+
+### Upload and privacy controls
+
+Images are size/type/magic-byte checked, decoded and re-encoded to strip EXIF,
+scanned when ClamAV is configured, and stored outside the public web root.
+Signed media URLs expire. Mask ID/card images and do not use sensitive
+identifiers as public proof. Found listings are deliberately vague; inspection
+notes, exact handover location and ownership proof are not returned publicly.
+
+## STRIDE threat model
+
+| Threat | Example | Mitigations | Remaining concern |
+| --- | --- | --- | --- |
+| Spoofing | A fake claimant registers to claim another person's item. | Verified email, optional phone OTP, MFA, CAPTCHA adapter, claim limits, encrypted proof questions, capped attempts and lockout. | Enable real email/SMS and CAPTCHA providers; development adapters are not production controls. |
+| Tampering | A user edits someone else's report or an audit record. | Object ownership checks, role gates, parameterized SQL, append-only audit trigger in PostgreSQL schema. | Review production database roles so app users cannot bypass audit protections. |
+| Repudiation | A moderator denies changing a claim or user state. | Hash-linked audit events record actor, action, resource and request context. | Export logs to independently controlled append-only storage for high assurance. |
+| Information disclosure | A listing leaks exact location, private proof, contact details or image metadata. | Encrypted private fields, EXIF removal, vague public summaries, owner-scoped access, encrypted in-app chat and HttpOnly sessions. | Configure TLS, private object storage, backups, database encryption and log redaction. |
+| Denial of service | Bots flood signup, claims or verification attempts. | IP/user sliding-window limits, verification/handover caps, CAPTCHA adapter and request validation. | In-memory limits are process-local; use shared Redis and edge protection in multi-instance deployments. |
+| Elevation of privilege | A user invokes admin actions or an admin without MFA accesses the queue. | Deny-by-default dependencies, explicit role checks, admin MFA requirement and audit trail. | Protect admin enrollment and production signing keys operationally. |
+
+## Security assumptions and response
+
+- Inject production secrets from a secret manager/KMS, never source control.
+- Set `FINDIT_COOKIE_SECURE=true`, strict CORS origins, TLS, non-dev CAPTCHA,
+  required malware scanning, Redis-backed rate limiting and private object
+  storage in production. Configure Uvicorn's trusted proxy list narrowly;
+  client-supplied forwarding headers are not used directly for rate limits.
+- `FINDIT_LLM_PROVIDER=none` is supported. If enabled, send minimized non-PII
+  facts only and review provider retention terms.
+- If `.dev_runtime_keys.json` may have been exposed, rotate related signing
+  and encryption keys, invalidate refresh-token families, and re-encrypt data
+  with a new key version.
+- This checklist is not a substitute for deployment-specific testing, privacy
+  review or legal advice under DPDP/GDPR.
