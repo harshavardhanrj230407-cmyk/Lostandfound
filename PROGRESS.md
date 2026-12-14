@@ -78,13 +78,13 @@
   parity are unverified. MinIO community repositories were archived in 2026;
   the pinned Compose MinIO service is for local integration only, not a
   production recommendation.
-- The existing feature branch contains application history based on `main`;
-  this continuation has not yet been committed or pushed. No PR exists.
+- The hardening batch is committed locally as `2af9bf6` on
+  `feature/complete-findit`; its push is pending. No PR exists.
 
 ## Next steps
 
-1. Complete staged secret review, commit the validated hardening changes on
-   `feature/complete-findit`, and push normally after final checks.
+1. Push `feature/complete-findit` normally; the full test suite passed before
+   this push.
 2. Expand tests toward 85% and add Playwright user-flow tests when browser/
    infrastructure support is available.
 3. Verify Docker/PostgreSQL/Redis/S3 adapters in an environment with Docker;
