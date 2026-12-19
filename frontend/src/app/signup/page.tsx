@@ -200,7 +200,17 @@ export default function SignupPage() {
               checked={consent}
               onChange={(e) => setConsent(e.target.checked)}
             />
-            <span>I consent to encrypted storage of my report and verification data under DPDP.</span>
+            <span>
+              I accept the{" "}
+              <Link href="/terms" className="font-semibold text-emerald-700 hover:underline">
+                Terms of Use
+              </Link>{" "}
+              and consent to encrypted storage of my report and verification data under the{" "}
+              <Link href="/privacy" className="font-semibold text-emerald-700 hover:underline">
+                Privacy Notice
+              </Link>{" "}
+              (DPDP draft).
+            </span>
           </label>
           <button type="submit" disabled={loading} className="btn-primary w-full">
             {loading ? "Creating account..." : "Create account"}
