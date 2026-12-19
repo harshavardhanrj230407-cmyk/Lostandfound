@@ -66,5 +66,19 @@ notes, exact handover location and ownership proof are not returned publicly.
 - If `.dev_runtime_keys.json` may have been exposed, rotate related signing
   and encryption keys, invalidate refresh-token families, and re-encrypt data
   with a new key version.
+- Production startup validates required secrets and security flags, refusing
+  ephemeral secrets, insecure cookies, `FINDIT_EXPOSE_DEBUG_TOKENS=true`,
+  SQLite databases, `FINDIT_CAPTCHA_PROVIDER=dev`,
+  `FINDIT_SMS_PROVIDER=mock|dev`, non-SMTP email, and
+  `FINDIT_CLAMAV_REQUIRED=false` (unless `FINDIT_ALLOW_STAGING_WITHOUT_CLAMAV=true`
+  is explicitly set for staging with a logged startup warning).
+- Same-site cookie deployment supports either a single domain reverse proxy
+  (`deploy/Caddyfile` or Next.js rewrites via `FINDIT_INTERNAL_API_URL`) or
+  shared registrable domain subdomains via `FINDIT_COOKIE_DOMAIN`.
+- First production admin creation uses `backend/scripts/bootstrap_admin.py`
+  with no default or seeded passwords and a fresh 160-bit TOTP secret.
+- Draft Privacy Notice (`/privacy`) and Terms of Use (`/terms`) pages are
+  provided for college review prior to live campus use; DPDP consent timestamps
+  are persisted in `users.dpdp_consent_at`.
 - This checklist is not a substitute for deployment-specific testing, privacy
   review or legal advice under DPDP/GDPR.

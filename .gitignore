@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+!.env.production.example
 .dev_runtime_keys.json
 findit_dev.db
 test.db
