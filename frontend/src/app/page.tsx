@@ -1,36 +1,98 @@
 import Link from "next/link";
+import { ArrowRight, CheckCircle2, Lock, Search, ShieldCheck } from "lucide-react";
 
-const actions = [
-  { title: "I lost something", description: "Create a private report and get notified when a likely match appears.", href: "/report-lost", label: "Report a lost item" },
-  { title: "I found something", description: "Share a vague public listing without exposing identifying details.", href: "/report-found", label: "Report a found item" },
-  { title: "Track a match", description: "Review explainable matches and verify ownership before arranging a handover.", href: "/matches", label: "View my matches" },
+const steps = [
+  {
+    step: "01",
+    title: "Report with Private Proof",
+    body: "Submit lost or found details with KSIT campus areas. Ownership proof is AES-256-GCM encrypted and never shown publicly.",
+  },
+  {
+    step: "02",
+    title: "Admin Review & Smart Matching",
+    body: "Every new report starts as Submitted/Pending Review. Once approved, weighted semantic, geo, and time matching suggests leads only.",
+  },
+  {
+    step: "03",
+    title: "Verify & Safe Handover",
+    body: "Automated ownership questions plus admin approval prevent false claims. Handovers use a one-time 6-digit code at a campus security desk.",
+  },
 ];
 
-export default function Home() {
+export default function LandingPage() {
   return (
-    <>
-      <section className="hero">
-        <p className="eyebrow">A thoughtful way back</p>
-        <h1>Lost something?<br /><span>Let’s find its way home.</span></h1>
-        <p className="hero-copy">FindIt helps owners and finders connect without putting private details or personal contact information on public display.</p>
-        <div className="button-row">
-          <Link className="button button-primary" href="/signup">Get started</Link>
-          <Link className="button button-secondary" href="/dashboard">Open dashboard</Link>
+    <div className="space-y-8">
+      <section className="rounded-2xl border border-emerald-200/70 bg-gradient-to-br from-emerald-50 via-white to-slate-50 p-6 sm:p-10">
+        <p className="mb-2 text-xs font-extrabold uppercase tracking-widest text-emerald-700">
+          K. S. Institute of Technology · Bengaluru
+        </p>
+        <h1 className="max-w-3xl text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
+          Find lost campus items <span className="text-emerald-700">safely and privately.</span>
+        </h1>
+        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
+          FindIt protects students, staff, and finders with encrypted ownership proof, admin
+          moderation before publication, explainable match leads, and verified campus desk
+          handovers.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link href="/search" className="btn-primary gap-2">
+            <Search className="h-4 w-4" aria-hidden="true" />
+            Search campus items
+          </Link>
+          <Link href="/report-lost" className="btn-secondary gap-2">
+            Report lost item
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+          <Link href="/report-found" className="btn-secondary">
+            Report found item
+          </Link>
         </div>
       </section>
-      <section className="card-grid" aria-label="Get started">
-        {actions.map((action) => (
-          <article className="card action-card" key={action.title}>
-            <h2>{action.title}</h2>
-            <p>{action.description}</p>
-            <Link className="text-link" href={action.href}>{action.label} <span aria-hidden="true">→</span></Link>
+
+      <section aria-labelledby="how-it-works" className="grid gap-4 md:grid-cols-3">
+        <h2 id="how-it-works" className="sr-only">
+          How FindIt works
+        </h2>
+        {steps.map((item) => (
+          <article key={item.step} className="card">
+            <span className="text-xs font-extrabold tracking-wider text-emerald-700">
+              STEP {item.step}
+            </span>
+            <h3 className="mt-2 text-lg font-bold text-slate-900">{item.title}</h3>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.body}</p>
           </article>
         ))}
       </section>
-      <aside className="notice">
-        <strong>Your safety comes first.</strong>
-        <span>Proof details stay private, chat is in-app, and handovers should happen in a well-lit public place.</span>
-      </aside>
-    </>
+
+      <section className="card grid gap-4 sm:grid-cols-3">
+        <div className="flex items-start gap-3">
+          <Lock className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">No tokens in localStorage</h3>
+            <p className="text-xs text-slate-600">
+              HttpOnly SameSite=Strict session cookies with CSRF header checks.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-start gap-3">
+          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">Admin-moderated listings</h3>
+            <p className="text-xs text-slate-600">
+              Spam and duplicates are filtered before appearing in public search.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-start gap-3">
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">Full status history</h3>
+            <p className="text-xs text-slate-600">
+              Every status transition records date, actor role, and reason.
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }
