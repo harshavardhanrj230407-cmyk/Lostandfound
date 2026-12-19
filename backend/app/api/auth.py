@@ -18,6 +18,7 @@ from app.schemas.models import (
     LoginRequest,
     PhoneOTPRequest,
     PhoneOTPVerifyRequest,
+    ResendVerificationEmailRequest,
     SignupRequest,
     TOTPVerifyRequest,
     VerifyEmailRequest,
@@ -120,6 +121,29 @@ def verify_email(payload: VerifyEmailRequest, request: Request) -> dict:
         )
     except AuthError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.post(
+    "/verify-email/resend",
+    dependencies=[Depends(enforce_rate_limit("auth.verify_email_resend", 5, 900))],
+)
+def resend_email_verification(payload: ResendVerificationEmailRequest, request: Request) -> dict:
+    svc = AuthService(get_container(request))
+    try:
+        return svc.resend_email_verification(
+            email=payload.email,
+            ip_address=get_client_ip(request),
+            user_agent=request.headers.get("User-Agent"),
+        )
+    except AuthError as exc:
+        headers = (
+            {"Retry-After": str(exc.extra["retry_after_seconds"])}
+            if exc.extra.get("retry_after_seconds")
+            else {}
+        )
+        raise HTTPException(
+            status_code=exc.status_code, detail=exc.message, headers=headers
+        ) from exc
 
 
 @router.post(
@@ -294,7 +318,17 @@ def request_phone_otp(
     payload: PhoneOTPRequest, request: Request, actor: Actor = Depends(require_csrf)
 ) -> dict:
     svc = AuthService(get_container(request))
-    return svc.request_phone_otp(actor.user_id, payload.phone)
+    try:
+        return svc.request_phone_otp(actor.user_id, payload.phone)
+    except AuthError as exc:
+        headers = (
+            {"Retry-After": str(exc.extra["retry_after_seconds"])}
+            if exc.extra.get("retry_after_seconds")
+            else {}
+        )
+        raise HTTPException(
+            status_code=exc.status_code, detail=exc.message, headers=headers
+        ) from exc
 
 
 @router.post(

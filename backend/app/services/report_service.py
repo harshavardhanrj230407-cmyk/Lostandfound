@@ -19,6 +19,7 @@ from app.schemas.models import (
     LostReportCreate,
     LostReportUpdate,
 )
+from app.services.campus_service import CampusService, status_label
 from app.services.embeddings import average_vectors
 
 
@@ -125,6 +126,7 @@ class ReportService:
         safe_desc = TextModerator.mask_sensitive_numbers(payload.description)
         lost_id = str(uuid.uuid4())
         now_iso = utcnow().isoformat()
+        initial_status = "pending_review" if self._c.settings.require_admin_approval else "open"
 
         exact_ct = exact_iv = exact_tag = None
         if payload.exact_address:
@@ -154,11 +156,11 @@ class ReportService:
             """
             INSERT INTO lost_reports (
                 id, user_id, category, title, description, brand, color, size, distinguishing_marks,
-                lost_at, latitude, longitude, search_radius_km, approx_area_name,
+                lost_at, latitude, longitude, search_radius_km, approx_area_name, campus_location_id,
                 exact_address_ciphertext, exact_address_iv, exact_address_tag,
                 reward_amount, reward_currency, contact_preference, status, text_embedding,
                 created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 lost_id,
@@ -175,16 +177,29 @@ class ReportService:
                 payload.longitude,
                 payload.search_radius_km,
                 payload.approx_area_name,
+                payload.campus_location_id,
                 exact_ct,
                 exact_iv,
                 exact_tag,
                 payload.reward_amount,
                 payload.reward_currency.upper(),
                 payload.contact_preference,
+                initial_status,
                 json.dumps(text_vec),
                 now_iso,
                 now_iso,
             ),
+        )
+        CampusService(self._c).record_status_history(
+            report_type="lost",
+            report_id=lost_id,
+            from_status=None,
+            to_status=initial_status,
+            actor_user_id=user_id,
+            actor_role=role,
+            reason="Lost report submitted."
+            if initial_status == "pending_review"
+            else "Lost report published.",
         )
 
         # Envelope-encrypt Private Proof Details (AES-256-GCM + KMS-wrapped DEK)
@@ -235,7 +250,8 @@ class ReportService:
         )
         return {
             "id": lost_id,
-            "status": "open",
+            "status": initial_status,
+            "status_label": status_label(initial_status),
             "warnings": warnings,
             "private_proof_encrypted": True,
         }
@@ -264,6 +280,7 @@ class ReportService:
         safe_desc = TextModerator.mask_sensitive_numbers(payload.description)
         found_id = str(uuid.uuid4())
         now_iso = utcnow().isoformat()
+        initial_status = "pending_review" if self._c.settings.require_admin_approval else "open"
 
         color_prefix = f"{payload.color.strip().capitalize()} " if payload.color else ""
         public_summary = f"{color_prefix}{payload.category} found near {payload.approx_area_name}"
@@ -302,11 +319,11 @@ class ReportService:
             """
             INSERT INTO found_reports (
                 id, user_id, category, public_summary, description, color, brand, distinguishing_marks,
-                found_at, latitude, longitude, approx_area_name, held_at_type,
+                found_at, latitude, longitude, approx_area_name, campus_location_id, held_at_type,
                 held_at_details_ciphertext, held_at_details_iv, held_at_details_tag,
                 inspection_notes_ciphertext, inspection_notes_iv, inspection_notes_tag,
                 status, text_embedding, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 found_id,
@@ -321,6 +338,7 @@ class ReportService:
                 payload.latitude,
                 payload.longitude,
                 payload.approx_area_name,
+                payload.campus_location_id,
                 payload.held_at_type,
                 held_ct,
                 held_iv,
@@ -328,10 +346,22 @@ class ReportService:
                 insp_ct,
                 insp_iv,
                 insp_tag,
+                initial_status,
                 json.dumps(text_vec),
                 now_iso,
                 now_iso,
             ),
+        )
+        CampusService(self._c).record_status_history(
+            report_type="found",
+            report_id=found_id,
+            from_status=None,
+            to_status=initial_status,
+            actor_user_id=user_id,
+            actor_role=role,
+            reason="Found report submitted."
+            if initial_status == "pending_review"
+            else "Found report published.",
         )
 
         warnings = list(mod.warnings)
@@ -358,7 +388,8 @@ class ReportService:
         return {
             "id": found_id,
             "public_summary": public_summary,
-            "status": "open",
+            "status": initial_status,
+            "status_label": status_label(initial_status),
             "warnings": warnings,
         }
 
@@ -483,31 +514,53 @@ class ReportService:
         }
 
     def list_public_found(
-        self, category: str | None = None, limit: int = 30
+        self,
+        category: str | None = None,
+        q: str | None = None,
+        area: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        limit: int = 30,
     ) -> list[dict[str, Any]]:
         limit = max(1, min(100, limit))
+        clauses = [
+            "status IN ('open', 'potential_match', 'verification_pending')",
+            "merged_into_id IS NULL",
+        ]
+        params: list[Any] = []
         if category:
-            rows = self._c.db.fetchall(
-                """
-                SELECT id, category, public_summary, color, approx_area_name, held_at_type, found_at, status
-                FROM found_reports
-                WHERE status IN ('open', 'potential_match', 'verification_pending')
-                  AND merged_into_id IS NULL AND category = ?
-                ORDER BY created_at DESC LIMIT ?
-                """,
-                (category, limit),
+            clauses.append("category = ?")
+            params.append(category.strip().lower())
+        if q:
+            like = f"%{q.strip().lower()}%"
+            clauses.append(
+                "(LOWER(public_summary) LIKE ? OR LOWER(category) LIKE ? OR LOWER(COALESCE(color, '')) LIKE ? OR LOWER(approx_area_name) LIKE ?)"
             )
-        else:
-            rows = self._c.db.fetchall(
-                """
-                SELECT id, category, public_summary, color, approx_area_name, held_at_type, found_at, status
-                FROM found_reports
-                WHERE status IN ('open', 'potential_match', 'verification_pending')
-                  AND merged_into_id IS NULL
-                ORDER BY created_at DESC LIMIT ?
-                """,
-                (limit,),
+            params.extend([like, like, like, like])
+        if area:
+            area_clean = area.strip().lower()
+            clauses.append(
+                "(LOWER(approx_area_name) LIKE ? OR LOWER(COALESCE(campus_location_id, '')) = ?)"
             )
+            params.extend([f"%{area_clean}%", area_clean])
+        if date_from:
+            clauses.append("found_at >= ?")
+            params.append(date_from.strip())
+        if date_to:
+            clauses.append("found_at <= ?")
+            params.append(date_to.strip())
+        params.append(limit)
+        where_sql = " AND ".join(clauses)
+        rows = self._c.db.fetchall(
+            f"""
+            SELECT id, category, public_summary, color, approx_area_name, campus_location_id,
+                   held_at_type, found_at, status
+            FROM found_reports
+            WHERE {where_sql}
+            ORDER BY created_at DESC LIMIT ?
+            """,  # nosec B608 - clauses are fixed parameterized SQL fragments.
+            params,
+        )
         return [
             {
                 "id": r["id"],
@@ -515,39 +568,63 @@ class ReportService:
                 "public_summary": r["public_summary"],
                 "color": r["color"],
                 "approx_area_name": r["approx_area_name"],
+                "campus_location_id": r["campus_location_id"],
                 "held_at_type": r["held_at_type"],
                 "time_window": _coarse_time_bucket(r["found_at"]),
                 "status": r["status"],
+                "status_label": status_label(r["status"]),
             }
             for r in rows
         ]
 
     def list_public_lost(
-        self, category: str | None = None, limit: int = 30
+        self,
+        category: str | None = None,
+        q: str | None = None,
+        area: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        limit: int = 30,
     ) -> list[dict[str, Any]]:
         limit = max(1, min(100, limit))
+        clauses = [
+            "status IN ('open', 'potential_match', 'verification_pending')",
+            "merged_into_id IS NULL",
+        ]
+        params: list[Any] = []
         if category:
-            rows = self._c.db.fetchall(
-                """
-                SELECT id, category, title, color, approx_area_name, lost_at, reward_amount, reward_currency, status
-                FROM lost_reports
-                WHERE status IN ('open', 'potential_match', 'verification_pending')
-                  AND merged_into_id IS NULL AND category = ?
-                ORDER BY created_at DESC LIMIT ?
-                """,
-                (category, limit),
+            clauses.append("category = ?")
+            params.append(category.strip().lower())
+        if q:
+            like = f"%{q.strip().lower()}%"
+            clauses.append(
+                "(LOWER(title) LIKE ? OR LOWER(category) LIKE ? OR LOWER(COALESCE(color, '')) LIKE ? OR LOWER(approx_area_name) LIKE ?)"
             )
-        else:
-            rows = self._c.db.fetchall(
-                """
-                SELECT id, category, title, color, approx_area_name, lost_at, reward_amount, reward_currency, status
-                FROM lost_reports
-                WHERE status IN ('open', 'potential_match', 'verification_pending')
-                  AND merged_into_id IS NULL
-                ORDER BY created_at DESC LIMIT ?
-                """,
-                (limit,),
+            params.extend([like, like, like, like])
+        if area:
+            area_clean = area.strip().lower()
+            clauses.append(
+                "(LOWER(approx_area_name) LIKE ? OR LOWER(COALESCE(campus_location_id, '')) = ?)"
             )
+            params.extend([f"%{area_clean}%", area_clean])
+        if date_from:
+            clauses.append("lost_at >= ?")
+            params.append(date_from.strip())
+        if date_to:
+            clauses.append("lost_at <= ?")
+            params.append(date_to.strip())
+        params.append(limit)
+        where_sql = " AND ".join(clauses)
+        rows = self._c.db.fetchall(
+            f"""
+            SELECT id, category, title, color, approx_area_name, campus_location_id,
+                   lost_at, reward_amount, reward_currency, status
+            FROM lost_reports
+            WHERE {where_sql}
+            ORDER BY created_at DESC LIMIT ?
+            """,  # nosec B608 - clauses are fixed parameterized SQL fragments.
+            params,
+        )
         return [
             {
                 "id": r["id"],
@@ -555,9 +632,11 @@ class ReportService:
                 "public_summary": f"{r['title']} near {r['approx_area_name']}",
                 "color": r["color"],
                 "approx_area_name": r["approx_area_name"],
+                "campus_location_id": r["campus_location_id"],
                 "time_window": _coarse_time_bucket(r["lost_at"]),
                 "has_reward": bool(r["reward_amount"] and float(r["reward_amount"]) > 0),
                 "status": r["status"],
+                "status_label": status_label(r["status"]),
             }
             for r in rows
         ]

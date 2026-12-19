@@ -11,6 +11,7 @@ from app.core.captcha import CaptchaVerificationError
 from app.core.container import AppContainer
 from app.core.email import EmailDeliveryError
 from app.core.security import sha256_hex, utcnow
+from app.core.sms import SmsDeliveryError
 
 
 class AuthError(Exception):
@@ -192,6 +193,78 @@ class AuthService:
             user_agent=user_agent,
         )
         return {"verified": True, "message": "Email verified successfully."}
+
+    def resend_email_verification(
+        self,
+        email: str,
+        ip_address: str | None,
+        user_agent: str | None,
+    ) -> dict[str, Any]:
+        normalized = email.strip().lower()
+        generic_msg = (
+            "If an unverified account exists for this email, a new verification code has been sent."
+        )
+        user = self._c.db.fetchone(
+            "SELECT id, email_verified, status FROM users WHERE email = ?", (normalized,)
+        )
+        if not user or user["status"] != "active" or user["email_verified"]:
+            return {"sent": True, "message": generic_msg}
+
+        now = utcnow()
+        last = self._c.db.fetchone(
+            """
+            SELECT created_at FROM otp_challenges
+            WHERE user_id = ? AND channel = 'email'
+            ORDER BY created_at DESC LIMIT 1
+            """,
+            (user["id"],),
+        )
+        if last and (now - datetime.fromisoformat(last["created_at"])).total_seconds() < 60:
+            raise AuthError(
+                "Please wait at least 60 seconds before requesting another verification code.",
+                status_code=429,
+                extra={"retry_after_seconds": 60},
+            )
+
+        otp_code = _generate_numeric_otp(6)
+        try:
+            self._c.email.send_verification_code(normalized, otp_code)
+        except EmailDeliveryError as exc:
+            raise AuthError(
+                "Verification email could not be sent. Please retry later.", status_code=503
+            ) from exc
+
+        now_iso = now.isoformat()
+        self._c.db.execute(
+            "UPDATE otp_challenges SET consumed_at = ? WHERE user_id = ? AND channel = 'email' AND consumed_at IS NULL",
+            (now_iso, user["id"]),
+        )
+        self._c.db.execute(
+            """
+            INSERT INTO otp_challenges (id, user_id, channel, code_hash, attempts, expires_at, created_at)
+            VALUES (?, ?, 'email', ?, 0, ?, ?)
+            """,
+            (
+                str(uuid.uuid4()),
+                user["id"],
+                sha256_hex(f"email:{user['id']}:{otp_code}"),
+                (now + timedelta(minutes=15)).isoformat(),
+                now_iso,
+            ),
+        )
+        self._c.audit.log(
+            action="auth.email.resend",
+            resource_type="user",
+            resource_id=user["id"],
+            actor_user_id=user["id"],
+            actor_role="user",
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        resp: dict[str, Any] = {"sent": True, "message": generic_msg}
+        if self._c.settings.expose_debug_tokens:
+            resp["debug_email_otp"] = otp_code
+        return resp
 
     def login(
         self,
@@ -542,18 +615,43 @@ class AuthService:
 
     def request_phone_otp(self, user_id: str, phone: str) -> dict[str, Any]:
         cleaned = phone.strip()
+        now = utcnow()
+        last = self._c.db.fetchone(
+            """
+            SELECT created_at FROM otp_challenges
+            WHERE user_id = ? AND channel = 'phone'
+            ORDER BY created_at DESC LIMIT 1
+            """,
+            (user_id,),
+        )
+        if last and (now - datetime.fromisoformat(last["created_at"])).total_seconds() < 60:
+            raise AuthError(
+                "Please wait at least 60 seconds before requesting another phone OTP.",
+                status_code=429,
+                extra={"retry_after_seconds": 60},
+            )
+
+        otp = _generate_numeric_otp(6)
+        try:
+            self._c.sms.send_otp(cleaned, otp)
+        except SmsDeliveryError as exc:
+            raise AuthError(str(exc), status_code=503) from exc
+
         enc = self._c.crypto.encrypt_column_text(cleaned, aad=f"users:phone:{user_id}")
         phone_hmac = self._c.crypto.blind_index(cleaned)
-        now = utcnow()
+        now_iso = now.isoformat()
         self._c.db.execute(
             """
             UPDATE users
             SET phone_ciphertext = ?, phone_iv = ?, phone_tag = ?, phone_hmac = ?, phone_verified = 0, updated_at = ?
             WHERE id = ?
             """,
-            (enc.ciphertext, enc.iv, enc.auth_tag, phone_hmac, now.isoformat(), user_id),
+            (enc.ciphertext, enc.iv, enc.auth_tag, phone_hmac, now_iso, user_id),
         )
-        otp = _generate_numeric_otp(6)
+        self._c.db.execute(
+            "UPDATE otp_challenges SET consumed_at = ? WHERE user_id = ? AND channel = 'phone' AND consumed_at IS NULL",
+            (now_iso, user_id),
+        )
         self._c.db.execute(
             """
             INSERT INTO otp_challenges (id, user_id, channel, code_hash, attempts, expires_at, created_at)
@@ -564,10 +662,14 @@ class AuthService:
                 user_id,
                 sha256_hex(f"phone:{user_id}:{otp}"),
                 (now + timedelta(minutes=10)).isoformat(),
-                now.isoformat(),
+                now_iso,
             ),
         )
-        resp: dict[str, Any] = {"message": "Phone verification OTP issued."}
+        resp: dict[str, Any] = {
+            "message": "Phone verification OTP issued.",
+            "provider": self._c.sms.provider,
+            "expires_in_seconds": 600,
+        }
         if self._c.settings.expose_debug_tokens:
             resp["debug_phone_otp"] = otp
         return resp

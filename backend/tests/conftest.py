@@ -52,6 +52,8 @@ def app_ctx(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("FINDIT_CAPTCHA_PROVIDER", "dev")
     monkeypatch.setenv("FINDIT_EMBEDDING_BACKEND", "deterministic")
     monkeypatch.setenv("FINDIT_EXPOSE_DEBUG_TOKENS", "true")
+    monkeypatch.setenv("FINDIT_REQUIRE_ADMIN_APPROVAL", "false")
+    monkeypatch.setenv("FINDIT_SMS_PROVIDER", "mock")
 
     settings = build_settings()
     app = create_app(settings)

@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.admin_profile import router as admin_profile_router
 from app.api.auth import router as auth_router
+from app.api.campus import router as campus_router
 from app.api.claims_chat_handover import router as claims_chat_handover_router
 from app.api.matches import router as matches_router
 from app.api.reports import router as reports_router
@@ -50,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(matches_router)
     app.include_router(claims_chat_handover_router)
     app.include_router(admin_profile_router)
+    app.include_router(campus_router)
 
     @app.get("/health", tags=["system"])
     def health() -> dict[str, str]:

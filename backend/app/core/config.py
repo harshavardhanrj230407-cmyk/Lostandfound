@@ -123,9 +123,15 @@ class Settings:
     smtp_username: str | None
     smtp_password: str | None
     smtp_starttls: bool
+    sms_provider: str
+    sms_sender_id: str
+    sms_webhook_url: str | None
+    sms_api_key: str | None
     clamav_host: str | None
     clamav_port: int
     clamav_required: bool
+
+    require_admin_approval: bool
 
     match_threshold: float
     match_radius_km: float
@@ -221,6 +227,27 @@ def build_settings() -> Settings:
     if env == "production" and not smtp_starttls:
         raise RuntimeError("FINDIT_SMTP_STARTTLS must be true in production.")
 
+    sms_provider = (
+        os.environ.get("FINDIT_SMS_PROVIDER", "none" if env == "production" else "mock")
+        .strip()
+        .lower()
+    )
+    if sms_provider not in {"dev", "mock", "none", "webhook"}:
+        raise RuntimeError("FINDIT_SMS_PROVIDER must be 'dev', 'mock', 'none', or 'webhook'.")
+    if env == "production" and sms_provider in {"dev", "mock"}:
+        raise RuntimeError("FINDIT_SMS_PROVIDER cannot be 'dev' or 'mock' in production.")
+    sms_sender_id = os.environ.get("FINDIT_SMS_SENDER_ID", "FINDIT").strip()
+    sms_webhook_url = os.environ.get("FINDIT_SMS_WEBHOOK_URL") or None
+    sms_api_key = os.environ.get("FINDIT_SMS_API_KEY") or None
+    if sms_provider == "webhook" and (not sms_webhook_url or not sms_api_key):
+        raise RuntimeError(
+            "FINDIT_SMS_WEBHOOK_URL and FINDIT_SMS_API_KEY are required when FINDIT_SMS_PROVIDER=webhook."
+        )
+
+    require_admin_approval = _parse_bool(
+        os.environ.get("FINDIT_REQUIRE_ADMIN_APPROVAL"), default=True
+    )
+
     default_db = f"sqlite:///{(backend_root / 'findit_dev.db').as_posix()}"
     database_url = os.environ.get("FINDIT_DATABASE_URL", default_db).strip()
 
@@ -296,9 +323,14 @@ def build_settings() -> Settings:
         smtp_username=smtp_username,
         smtp_password=smtp_password,
         smtp_starttls=smtp_starttls,
+        sms_provider=sms_provider,
+        sms_sender_id=sms_sender_id,
+        sms_webhook_url=sms_webhook_url,
+        sms_api_key=sms_api_key,
         clamav_host=os.environ.get("FINDIT_CLAMAV_HOST") or None,
         clamav_port=int(os.environ.get("FINDIT_CLAMAV_PORT", "3310")),
         clamav_required=_parse_bool(os.environ.get("FINDIT_CLAMAV_REQUIRED"), default=False),
+        require_admin_approval=require_admin_approval,
         match_threshold=float(os.environ.get("FINDIT_MATCH_THRESHOLD", "0.70")),
         match_radius_km=float(os.environ.get("FINDIT_MATCH_RADIUS_KM", "10.0")),
         weight_text=w_text,

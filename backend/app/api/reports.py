@@ -125,10 +125,23 @@ async def upload_report_image(
 def list_public_found(
     request: Request,
     category: str | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=120),
+    area: str | None = Query(default=None, max_length=120),
+    date_from: str | None = Query(default=None, max_length=40),
+    date_to: str | None = Query(default=None, max_length=40),
     limit: int = Query(default=30, ge=1, le=100),
 ) -> dict:
     svc = ReportService(get_container(request))
-    return {"items": svc.list_public_found(category=category, limit=limit)}
+    return {
+        "items": svc.list_public_found(
+            category=category,
+            q=q,
+            area=area,
+            date_from=date_from,
+            date_to=date_to,
+            limit=limit,
+        )
+    }
 
 
 @router.get(
@@ -138,10 +151,23 @@ def list_public_found(
 def list_public_lost(
     request: Request,
     category: str | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=120),
+    area: str | None = Query(default=None, max_length=120),
+    date_from: str | None = Query(default=None, max_length=40),
+    date_to: str | None = Query(default=None, max_length=40),
     limit: int = Query(default=30, ge=1, le=100),
 ) -> dict:
     svc = ReportService(get_container(request))
-    return {"items": svc.list_public_lost(category=category, limit=limit)}
+    return {
+        "items": svc.list_public_lost(
+            category=category,
+            q=q,
+            area=area,
+            date_from=date_from,
+            date_to=date_to,
+            limit=limit,
+        )
+    }
 
 
 @router.get("/reports/mine", dependencies=[Depends(enforce_rate_limit("reports.mine", 60, 60))])

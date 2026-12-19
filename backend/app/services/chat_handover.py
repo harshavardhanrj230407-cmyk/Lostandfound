@@ -11,6 +11,7 @@ from typing import Any
 from app.core.container import AppContainer
 from app.core.moderation import TextModerator
 from app.core.security import sha256_hex, utcnow
+from app.services.campus_service import CampusService
 
 SAFETY_TIPS = [
     "Always meet in a busy, well-lit public place (police help desk, metro security booth, or bank lobby).",
@@ -363,6 +364,25 @@ class ChatHandoverService:
         self._c.db.execute(
             "UPDATE chat_threads SET status = 'closed', closed_at = ?, retention_expires_at = ? WHERE claim_id = ?",
             (now_iso, retention_iso, claim_id),
+        )
+        campus = CampusService(self._c)
+        campus.record_status_history(
+            "lost",
+            claim["lost_report_id"],
+            "handover_scheduled",
+            "returned_closed",
+            finder_user_id,
+            "user",
+            "Item returned and confirmed via one-time handover code.",
+        )
+        campus.record_status_history(
+            "found",
+            claim["found_report_id"],
+            "handover_scheduled",
+            "returned_closed",
+            finder_user_id,
+            "user",
+            "Item returned and confirmed via one-time handover code.",
         )
 
         self._c.audit.log(

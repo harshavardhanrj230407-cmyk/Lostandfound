@@ -23,6 +23,7 @@ from app.core.captcha import CaptchaVerificationError
 from app.core.container import AppContainer
 from app.core.security import utcnow
 from app.schemas.models import ClaimAnswerItem
+from app.services.campus_service import CampusService, status_label
 from app.services.embeddings import cosine_similarity, normalize_tokens
 
 
@@ -178,6 +179,25 @@ class VerificationService:
         self._c.db.execute(
             "UPDATE found_reports SET status = 'verification_pending', updated_at = ? WHERE id = ?",
             (now_iso, found["id"]),
+        )
+        campus = CampusService(self._c)
+        campus.record_status_history(
+            "lost",
+            lost["id"],
+            lost["status"],
+            "verification_pending",
+            claimant_user_id,
+            "user",
+            "Claim submitted; ownership verification started.",
+        )
+        campus.record_status_history(
+            "found",
+            found["id"],
+            found["status"],
+            "verification_pending",
+            claimant_user_id,
+            "user",
+            "Claim submitted; ownership verification started.",
         )
 
         self._c.audit.log(
@@ -490,8 +510,17 @@ class VerificationService:
         locked_until_iso = None
         new_status = claim["status"]
         if passed:
-            new_status = "passed_awaiting_finder"
+            new_status = (
+                "passed_awaiting_admin"
+                if self._c.settings.require_admin_approval
+                else "passed_awaiting_finder"
+            )
             # Notify finder to confirm match before chat opens
+            notif_body = (
+                f"An owner passed ownership verification ({summary}). Awaiting admin review."
+                if self._c.settings.require_admin_approval
+                else f"An owner passed ownership verification ({summary}). Review and confirm to open private chat."
+            )
             self._c.db.execute(
                 """
                 INSERT INTO notifications (id, user_id, kind, title, body, link_path, created_at)
@@ -500,7 +529,7 @@ class VerificationService:
                 (
                     str(uuid.uuid4()),
                     claim["finder_id"],
-                    f"An owner passed ownership verification ({summary}). Review and confirm to open private chat.",
+                    notif_body,
                     f"/verification/{claim_id}",
                     now_iso,
                 ),
@@ -546,6 +575,7 @@ class VerificationService:
             "attempt_number": attempt_num,
             "passed": passed,
             "status": new_status,
+            "status_label": status_label(new_status),
             "summary": summary,
             "attempts_remaining": max(0, self._c.settings.verification_max_attempts - attempt_num),
             "locked_until": locked_until_iso,

@@ -11,12 +11,14 @@ ItemCategory = Literal["phone", "wallet", "keys", "bag", "documents", "jewelry",
 ContactPreference = Literal["in_app_only", "opt_in_after_verify"]
 HeldAtType = Literal["finder", "police_station", "security_desk", "dropoff_partner"]
 ReportStatus = Literal[
+    "pending_review",
     "open",
     "potential_match",
     "verification_pending",
     "verified",
     "handover_scheduled",
     "returned_closed",
+    "rejected",
     "expired",
     "disputed",
 ]
@@ -60,6 +62,10 @@ class SignupRequest(BaseModel):
 class VerifyEmailRequest(BaseModel):
     email: str = Field(..., min_length=5, max_length=254)
     otp_code: str = Field(..., min_length=6, max_length=12)
+
+
+class ResendVerificationEmailRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=254)
 
 
 class LoginRequest(BaseModel):
@@ -118,6 +124,7 @@ class LostReportCreate(BaseModel):
     longitude: float = Field(..., ge=-180.0, le=180.0)
     search_radius_km: float = Field(default=10.0, gt=0.1, le=100.0)
     approx_area_name: str = Field(..., min_length=2, max_length=120)
+    campus_location_id: str | None = Field(default=None, max_length=64)
     exact_address: str | None = Field(default=None, max_length=300)
     private_proof: PrivateProofDetails
     reward_amount: float | None = Field(default=None, ge=0.0, le=1_000_000.0)
@@ -158,6 +165,7 @@ class FoundReportCreate(BaseModel):
     latitude: float = Field(..., ge=-90.0, le=90.0)
     longitude: float = Field(..., ge=-180.0, le=180.0)
     approx_area_name: str = Field(..., min_length=2, max_length=120)
+    campus_location_id: str | None = Field(default=None, max_length=64)
     held_at_type: HeldAtType
     held_at_details: str | None = Field(default=None, max_length=300)
     inspection_notes: str | None = Field(default=None, max_length=500)
@@ -254,3 +262,46 @@ class AdminMatchOverrideRequest(BaseModel):
 class AdminFlagResolveRequest(BaseModel):
     status: Literal["reviewing", "resolved_action", "dismissed"]
     resolution_note: str = Field(..., min_length=3, max_length=400)
+
+
+class CategoryCreateRequest(BaseModel):
+    id: str = Field(..., min_length=2, max_length=40, pattern=r"^[a-z0-9_\-]+$")
+    name: str = Field(..., min_length=2, max_length=80)
+    description: str = Field(default="", max_length=240)
+
+
+class CategoryUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=80)
+    description: str | None = Field(default=None, max_length=240)
+    is_active: bool | None = None
+
+
+class CampusLocationCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=100)
+    area_type: str = Field(..., min_length=2, max_length=60)
+    description: str = Field(default="", max_length=300)
+    latitude: float = Field(default=12.9052, ge=-90.0, le=90.0)
+    longitude: float = Field(default=77.5621, ge=-180.0, le=180.0)
+
+
+class CampusLocationUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=100)
+    area_type: str | None = Field(default=None, min_length=2, max_length=60)
+    description: str | None = Field(default=None, max_length=300)
+    latitude: float | None = Field(default=None, ge=-90.0, le=90.0)
+    longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
+    is_active: bool | None = None
+
+
+class AdminReportReviewRequest(BaseModel):
+    decision: Literal["approve", "reject"]
+    reason: str = Field(..., min_length=3, max_length=400)
+
+
+class AdminClaimDecisionRequest(BaseModel):
+    decision: Literal["approve", "decline"]
+    reason: str = Field(..., min_length=3, max_length=400)
+
+
+class AdminHandoverRecordRequest(BaseModel):
+    note: str = Field(default="Item verified and handed over at campus desk.", max_length=400)
