@@ -46,6 +46,8 @@ def test_production_rejects_ephemeral_secrets(monkeypatch: pytest.MonkeyPatch) -
         ("FINDIT_COOKIE_SECURE", "false", "FINDIT_COOKIE_SECURE must be true"),
         ("FINDIT_CAPTCHA_PROVIDER", "dev", "cannot be 'dev' in production"),
         ("FINDIT_SMTP_STARTTLS", "false", "FINDIT_SMTP_STARTTLS must be true"),
+        ("FINDIT_SMS_PROVIDER", "mock", "cannot be 'dev' or 'mock' in production"),
+        ("FINDIT_SMS_PROVIDER", "dev", "cannot be 'dev' or 'mock' in production"),
     ],
 )
 def test_production_rejects_insecure_cookie_and_dev_captcha(

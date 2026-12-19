@@ -18,3 +18,9 @@ coverage/
 .coverage*
 dist/
 build/
+
+# SQLite WAL/SHM sidecars and Playwright output
+*.db-shm
+*.db-wal
+frontend/playwright-report/
+frontend/test-results/

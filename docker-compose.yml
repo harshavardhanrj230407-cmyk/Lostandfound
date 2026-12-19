@@ -27,6 +27,8 @@ services:
       retries: 5
     restart: unless-stopped
 
+  # Local integration only: MinIO community repositories were archived in 2026.
+  # For production, use a maintained S3-compatible service (AWS S3, Cloudflare R2, Backblaze B2, SeaweedFS, or Garage).
   minio:
     image: quay.io/minio/minio:RELEASE.2025-02-07T23-21-09Z
     command: server /data --console-address ":9001"

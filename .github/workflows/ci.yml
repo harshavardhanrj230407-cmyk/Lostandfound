@@ -76,13 +76,22 @@ jobs:
           python -m pip install -r backend/requirements.txt
           cd frontend && npm ci
           npx playwright install --with-deps chromium
-      - name: Run Playwright E2E tests (if configured)
-        run: |
-          if [ -f frontend/playwright.config.ts ] || [ -f frontend/playwright.config.js ]; then
-            cd frontend && npx playwright test
-          else
-            echo "Playwright config not present; skipping E2E step."
-          fi
+      - name: Run Playwright E2E tests
+        working-directory: frontend
+        env:
+          CI: "true"
+          PYTHON_CMD: python
+        run: npx playwright test
+      - name: Upload screenshots and Playwright artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: |
+            docs/screenshots/
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 14
 
   secrets:
     runs-on: ubuntu-latest

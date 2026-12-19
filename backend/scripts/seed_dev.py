@@ -147,8 +147,12 @@ def seed() -> None:
         "seed-dev",
     )
     if settings.require_admin_approval:
-        campus.review_report("lost", l_bag["id"], "approve", "Verified library report.", admin_id, "admin")
-        campus.review_report("found", f_bag["id"], "approve", "Held at security desk.", admin_id, "admin")
+        campus.review_report(
+            "lost", l_bag["id"], "approve", "Verified library report.", admin_id, "admin"
+        )
+        campus.review_report(
+            "found", f_bag["id"], "approve", "Held at security desk.", admin_id, "admin"
+        )
     matcher.run_for_report("lost", l_bag["id"])
     matcher.run_for_report("found", f_bag["id"])
 
@@ -166,7 +170,9 @@ def seed() -> None:
             longitude=77.5623,
             approx_area_name="Laboratories",
             campus_location_id="ksit-laboratories",
-            private_proof=PrivateProofDetails(serial_last4="0421", custom_facts=["Lanyard has robotics club badge"]),
+            private_proof=PrivateProofDetails(
+                serial_last4="0421", custom_facts=["Lanyard has robotics club badge"]
+            ),
             captcha_token="dev-seed-token",
         ),
         "127.0.0.1",
@@ -194,7 +200,9 @@ def seed() -> None:
         "seed-dev",
     )
     if settings.require_admin_approval:
-        campus.review_report("found", f_keys["id"], "approve", "Verified and logged at gate.", admin_id, "admin")
+        campus.review_report(
+            "found", f_keys["id"], "approve", "Verified and logged at gate.", admin_id, "admin"
+        )
 
     # 4. Rejected (Spam/duplicate)
     spam = reports.create_lost_report(
@@ -258,8 +266,12 @@ def seed() -> None:
         "seed-dev",
     )
     if settings.require_admin_approval:
-        campus.review_report("lost", l_wal["id"], "approve", "Approved corridor report.", admin_id, "admin")
-        campus.review_report("found", f_wal["id"], "approve", "Approved found wallet.", admin_id, "admin")
+        campus.review_report(
+            "lost", l_wal["id"], "approve", "Approved corridor report.", admin_id, "admin"
+        )
+        campus.review_report(
+            "found", f_wal["id"], "approve", "Approved found wallet.", admin_id, "admin"
+        )
     matcher.run_for_report("found", f_wal["id"])
     wal_match = container.db.fetchone(
         "SELECT id FROM matches WHERE lost_report_id = ? AND found_report_id = ?",
@@ -267,7 +279,9 @@ def seed() -> None:
     )
     if wal_match:
         claim = verifier.start_claim(wal_match["id"], student_id, "dev-seed-token", "127.0.0.1")
-        campus.admin_decide_claim(claim["claim_id"], "approve", "Verified in person with ID.", admin_id, "admin")
+        campus.admin_decide_claim(
+            claim["claim_id"], "approve", "Verified in person with ID.", admin_id, "admin"
+        )
         campus.admin_record_handover(
             claim["claim_id"], "Handed over at KSIT Security Desk.", admin_id, "admin"
         )
