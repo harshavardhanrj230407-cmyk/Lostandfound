@@ -59,6 +59,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Skip to content
       </a>
 
+      {process.env.NEXT_PUBLIC_STAGING_BANNER === "true" ? (
+        <div
+          role="status"
+          className="bg-amber-100 px-4 py-2 text-center text-xs font-semibold text-amber-950"
+        >
+          Demo / Staging environment — do not enter real personal data.
+        </div>
+      ) : null}
+
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Link
@@ -189,8 +198,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
 
       <footer className="border-t border-slate-200 bg-white px-4 py-5 text-center text-xs text-slate-600">
-        FindIt Campus Lost &amp; Found · K. S. Institute of Technology, Bengaluru · Keep proof
-        private and hand over items at a campus security desk.
+        <p>
+          FindIt Campus Lost &amp; Found · K. S. Institute of Technology, Bengaluru · Keep proof
+          private and hand over items at a campus security desk.
+        </p>
+        <p className="mt-1.5 flex items-center justify-center gap-4">
+          <Link href="/privacy" className="font-semibold text-emerald-700 hover:underline">
+            Privacy Notice
+          </Link>
+          <Link href="/terms" className="font-semibold text-emerald-700 hover:underline">
+            Terms of Use
+          </Link>
+        </p>
       </footer>
     </div>
   );

@@ -16,6 +16,7 @@ from app.core.storage import PrivateMediaStorage
 def _set_production_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FINDIT_ENV", "production")
     monkeypatch.setenv("FINDIT_ALLOW_EPHEMERAL_DEV_SECRETS", "false")
+    monkeypatch.setenv("FINDIT_DATABASE_URL", "postgresql://findit:secret@db.internal:5432/findit")
     monkeypatch.setenv("FINDIT_JWT_SECRET", "j" * 48)
     monkeypatch.setenv("FINDIT_CSRF_SECRET", "c" * 48)
     monkeypatch.setenv("FINDIT_PII_HMAC_KEY", "p" * 48)
@@ -23,6 +24,9 @@ def _set_production_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FINDIT_MEDIA_SIGNING_SECRET", "m" * 48)
     monkeypatch.setenv("FINDIT_HANDOVER_PEPPER", "h" * 48)
     monkeypatch.setenv("FINDIT_COOKIE_SECURE", "true")
+    monkeypatch.setenv("FINDIT_EXPOSE_DEBUG_TOKENS", "false")
+    monkeypatch.setenv("FINDIT_CLAMAV_REQUIRED", "true")
+    monkeypatch.setenv("FINDIT_ALLOW_STAGING_WITHOUT_CLAMAV", "false")
     monkeypatch.setenv("FINDIT_CAPTCHA_PROVIDER", "turnstile")
     monkeypatch.setenv("FINDIT_CAPTCHA_SECRET", "captcha-secret")
     monkeypatch.setenv("FINDIT_LLM_PROVIDER", "none")
@@ -44,6 +48,10 @@ def test_production_rejects_ephemeral_secrets(monkeypatch: pytest.MonkeyPatch) -
     ("name", "value", "message"),
     [
         ("FINDIT_COOKIE_SECURE", "false", "FINDIT_COOKIE_SECURE must be true"),
+        ("FINDIT_COOKIE_DOMAIN", "https://example.org/app", "bare domain"),
+        ("FINDIT_EXPOSE_DEBUG_TOKENS", "true", "FINDIT_EXPOSE_DEBUG_TOKENS must be false"),
+        ("FINDIT_DATABASE_URL", "sqlite:///./prod.db", "cannot use SQLite in production"),
+        ("FINDIT_CLAMAV_REQUIRED", "false", "FINDIT_CLAMAV_REQUIRED must be true"),
         ("FINDIT_CAPTCHA_PROVIDER", "dev", "cannot be 'dev' in production"),
         ("FINDIT_SMTP_STARTTLS", "false", "FINDIT_SMTP_STARTTLS must be true"),
         ("FINDIT_SMS_PROVIDER", "mock", "cannot be 'dev' or 'mock' in production"),
@@ -58,6 +66,22 @@ def test_production_rejects_insecure_cookie_and_dev_captcha(
 
     with pytest.raises(RuntimeError, match=message):
         build_settings()
+
+
+def test_production_allows_no_clamav_only_with_staging_flag_and_logs_warning(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    _set_production_secrets(monkeypatch)
+    monkeypatch.setenv("FINDIT_CLAMAV_REQUIRED", "false")
+    monkeypatch.setenv("FINDIT_ALLOW_STAGING_WITHOUT_CLAMAV", "true")
+    monkeypatch.setenv("FINDIT_COOKIE_DOMAIN", ".example.org")
+
+    with caplog.at_level("WARNING"):
+        cfg = build_settings()
+
+    assert cfg.clamav_required is False
+    assert cfg.cookie_domain == ".example.org"
+    assert any("FINDIT_ALLOW_STAGING_WITHOUT_CLAMAV" in rec.message for rec in caplog.records)
 
 
 def test_s3_configuration_requires_bucket_and_paired_static_credentials(

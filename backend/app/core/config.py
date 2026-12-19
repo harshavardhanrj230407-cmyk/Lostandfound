@@ -11,11 +11,14 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
 import secrets
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
+
+logger = logging.getLogger("findit.config")
 
 
 def _parse_bool(value: str | None, default: bool = False) -> bool:
@@ -149,6 +152,7 @@ class Settings:
     verification_lockout_hours: int
     handover_code_ttl_hours: int
     expose_debug_tokens: bool = field(default=False)
+    cookie_domain: str | None = field(default=None)
 
     @property
     def is_production(self) -> bool:
@@ -200,6 +204,20 @@ def build_settings() -> Settings:
     if env == "production" and not cookie_secure:
         raise RuntimeError("FINDIT_COOKIE_SECURE must be true in production.")
 
+    cookie_domain_raw = os.environ.get("FINDIT_COOKIE_DOMAIN", "").strip()
+    cookie_domain: str | None = cookie_domain_raw or None
+    if cookie_domain and any(ch in cookie_domain for ch in ("/", ":", " ")):
+        raise RuntimeError(
+            "FINDIT_COOKIE_DOMAIN must be a bare domain (e.g. .example.com) without scheme or path."
+        )
+
+    expose_debug_tokens = _parse_bool(
+        os.environ.get("FINDIT_EXPOSE_DEBUG_TOKENS"),
+        default=(env in {"development", "test"}),
+    )
+    if env == "production" and expose_debug_tokens:
+        raise RuntimeError("FINDIT_EXPOSE_DEBUG_TOKENS must be false in production.")
+
     captcha_provider = os.environ.get("FINDIT_CAPTCHA_PROVIDER", "dev").strip().lower()
     if env == "production" and captcha_provider == "dev":
         raise RuntimeError("FINDIT_CAPTCHA_PROVIDER cannot be 'dev' in production.")
@@ -250,6 +268,27 @@ def build_settings() -> Settings:
 
     default_db = f"sqlite:///{(backend_root / 'findit_dev.db').as_posix()}"
     database_url = os.environ.get("FINDIT_DATABASE_URL", default_db).strip()
+    if env == "production" and database_url.lower().startswith("sqlite"):
+        raise RuntimeError(
+            "FINDIT_DATABASE_URL cannot use SQLite in production. Use PostgreSQL with PostGIS and pgvector."
+        )
+
+    clamav_host = os.environ.get("FINDIT_CLAMAV_HOST") or None
+    clamav_port = int(os.environ.get("FINDIT_CLAMAV_PORT", "3310"))
+    clamav_required = _parse_bool(os.environ.get("FINDIT_CLAMAV_REQUIRED"), default=False)
+    allow_staging_no_clamav = _parse_bool(
+        os.environ.get("FINDIT_ALLOW_STAGING_WITHOUT_CLAMAV"), default=False
+    )
+    if env == "production" and not clamav_required:
+        if not allow_staging_no_clamav:
+            raise RuntimeError(
+                "FINDIT_CLAMAV_REQUIRED must be true in production "
+                "(or set FINDIT_ALLOW_STAGING_WITHOUT_CLAMAV=true only for staging)."
+            )
+        logger.warning(
+            "Starting in production mode with FINDIT_CLAMAV_REQUIRED=false because "
+            "FINDIT_ALLOW_STAGING_WITHOUT_CLAMAV=true is set. Enable ClamAV before real campus use."
+        )
 
     local_storage = Path(
         os.environ.get("FINDIT_LOCAL_STORAGE_DIR", str(backend_root / "private_uploads"))
@@ -306,6 +345,7 @@ def build_settings() -> Settings:
         refresh_token_ttl_days=int(os.environ.get("FINDIT_REFRESH_TOKEN_TTL_DAYS", "7")),
         cookie_secure=cookie_secure,
         cookie_samesite="strict",
+        cookie_domain=cookie_domain,
         storage_backend=storage_backend,
         local_storage_dir=local_storage,
         s3_bucket=s3_bucket,
@@ -327,9 +367,9 @@ def build_settings() -> Settings:
         sms_sender_id=sms_sender_id,
         sms_webhook_url=sms_webhook_url,
         sms_api_key=sms_api_key,
-        clamav_host=os.environ.get("FINDIT_CLAMAV_HOST") or None,
-        clamav_port=int(os.environ.get("FINDIT_CLAMAV_PORT", "3310")),
-        clamav_required=_parse_bool(os.environ.get("FINDIT_CLAMAV_REQUIRED"), default=False),
+        clamav_host=clamav_host,
+        clamav_port=clamav_port,
+        clamav_required=clamav_required,
         require_admin_approval=require_admin_approval,
         match_threshold=float(os.environ.get("FINDIT_MATCH_THRESHOLD", "0.70")),
         match_radius_km=float(os.environ.get("FINDIT_MATCH_RADIUS_KM", "10.0")),
@@ -344,10 +384,7 @@ def build_settings() -> Settings:
         verification_max_attempts=int(os.environ.get("FINDIT_VERIFICATION_MAX_ATTEMPTS", "3")),
         verification_lockout_hours=int(os.environ.get("FINDIT_VERIFICATION_LOCKOUT_HOURS", "24")),
         handover_code_ttl_hours=int(os.environ.get("FINDIT_HANDOVER_CODE_TTL_HOURS", "24")),
-        expose_debug_tokens=_parse_bool(
-            os.environ.get("FINDIT_EXPOSE_DEBUG_TOKENS"),
-            default=(env in {"development", "test"}),
-        ),
+        expose_debug_tokens=expose_debug_tokens,
     )
 
 

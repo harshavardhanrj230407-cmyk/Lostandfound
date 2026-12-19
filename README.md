@@ -183,6 +183,21 @@ the backend; hiding a frontend control is not an access-control mechanism.
   email/SMS delivery UX.
 - Configure and verify PostgreSQL migrations, object-store bucket policy,
   reverse-proxy TLS, monitoring, backups and incident response before launch.
+  See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) and
+  [`docs/DEPLOY_STAGING.md`](docs/DEPLOY_STAGING.md) for deployment configs,
+  same-site cookie options (`FINDIT_COOKIE_DOMAIN` / single-domain proxy),
+  admin bootstrap (`backend/scripts/bootstrap_admin.py`), env validation
+  (`backend/scripts/validate_prod_env.py`), backup/restore scripts, and smoke
+  checks (`backend/scripts/smoke_test_staging.py`).
+- Draft Privacy Notice (`/privacy`) and Terms of Use (`/terms`) pages are linked
+  from signup and footer for institutional review. Set
+  `NEXT_PUBLIC_STAGING_BANNER=true` on staging builds to display a visible
+  "do not enter real personal data" banner.
+- Production mode refuses SQLite, ephemeral secrets, insecure cookies,
+  `FINDIT_EXPOSE_DEBUG_TOKENS=true`, `FINDIT_CAPTCHA_PROVIDER=dev`,
+  `FINDIT_SMS_PROVIDER=mock|dev`, and `FINDIT_CLAMAV_REQUIRED=false` (unless
+  `FINDIT_ALLOW_STAGING_WITHOUT_CLAMAV=true` is explicitly set with a logged
+  warning).
 - Docker, PostgreSQL/PostGIS/pgvector, Redis/Celery and browser end-to-end
   flows have not been verified in this environment. See `PROGRESS.md`.
 
