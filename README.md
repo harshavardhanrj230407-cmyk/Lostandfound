@@ -78,8 +78,8 @@ first signature database download may take several minutes. Production use
 requires TLS termination, managed secrets, backups, and private networking;
 do not expose database, Redis, or MinIO administration ports.
 The pinned MinIO community repositories were archived in 2026; this Compose
-service is for local integration only. Use a currently maintained S3 provider
-for production storage.
+service is for local integration only. For production storage, use a maintained
+S3-compatible service such as AWS S3, Cloudflare R2, Backblaze B2, SeaweedFS, or Garage.
 
 ## Environment variables
 
@@ -94,7 +94,9 @@ See [`.env.example`](.env.example). Important values:
 | `FINDIT_PII_HMAC_KEY`, `FINDIT_MEDIA_SIGNING_SECRET`, `FINDIT_HANDOVER_PEPPER` | Blind indexes, signed media links, and handover-code hashing |
 | `FINDIT_REDIS_URL`, `FINDIT_CELERY_BROKER_URL` | Rate-limit and task infrastructure |
 | `FINDIT_STORAGE_BACKEND`, `FINDIT_S3_*` | Private local or S3-compatible media storage |
-| `FINDIT_EMAIL_PROVIDER`, `FINDIT_SMTP_*`, `FINDIT_EMAIL_FROM` | Local development stub or SMTP verification-code delivery |
+| `FINDIT_EMAIL_PROVIDER`, `FINDIT_SMTP_*`, `FINDIT_EMAIL_FROM` | Local development stub or SMTP verification-code delivery (with resend endpoint) |
+| `FINDIT_SMS_PROVIDER`, `FINDIT_SMS_*` | Phone OTP adapter (`mock`/`dev` locally; `none`/`webhook` in production) |
+| `FINDIT_REQUIRE_ADMIN_APPROVAL` | Campus moderation workflow (`true` holds new reports in `pending_review`) |
 | `FINDIT_CAPTCHA_PROVIDER`, `FINDIT_CAPTCHA_SECRET` | Server-side CAPTCHA verification |
 | `FINDIT_CLAMAV_HOST`, `FINDIT_CLAMAV_REQUIRED` | Malware scanning behavior |
 | `FINDIT_MATCH_THRESHOLD`, `FINDIT_MATCH_RADIUS_KM`, `FINDIT_WEIGHT_*` | Matching decision configuration |

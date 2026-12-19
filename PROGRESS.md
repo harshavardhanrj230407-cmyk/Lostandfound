@@ -1,91 +1,46 @@
-# FindIt hardening checkpoint
+# FindIt completion checkpoint
 
 ## Repository setup
 
-- Current branch: `feature/complete-findit`; requested Git author is configured.
-- `main` exists on `origin` at `eab22e0`, and is an ancestor of the feature
-  branch. The remote still reports `feature/complete-findit` as its default;
-  an authenticated settings interface is unavailable, so the owner must select
-  `main` in GitHub Settings.
-- Protected runtime paths (`.env`, `.dev_runtime_keys.json`, databases, and
-  `private_uploads/`) are ignored and untracked. No common credential-format
-  matches were found by the local working-tree/reachable-history scan.
-- `backend/frontend` was confirmed identical to the root `frontend` and removed
-  during the original audit.
+- Current branch: `feature/complete-findit` (based on `main` at `eab22e0`).
+- Protected runtime paths (`.env`, `.dev_runtime_keys.json`, `*.db`, `private_uploads/`, `test.db`) are ignored and untracked.
+- Full reachable git-history regex scan found no matches for common credential formats (AWS keys, private keys, GitHub tokens, OpenAI/Slack tokens).
 
-## Work completed in this continuation
+## Completed sections
 
-- Added Ruff formatting/linting, Mypy, coverage, dev dependencies, and
-  pre-commit configuration. Reformatted/fixed backend findings and fixed
-  several concrete authorization, token, matching, and storage defects.
-- Logout now revokes the active access-token JTI and refresh-token family.
-- Added SMTP verification delivery, with production configuration validation
-  and mocked adapter tests. Provider failure is explicit and occurs before
-  account creation.
-- S3 configuration now validates bucket/credential pairs, passes optional
-  static credentials, and cannot silently fall back to local disk.
-- External LLM verification is disabled (`FINDIT_LLM_PROVIDER=none` only)
-  until private claim text can be safely redacted.
-- Audit entries omit IP/user-agent and arbitrary free-form metadata; a small
-  counter allow-list remains. Internal actor/resource identifiers remain
-  linkable and must be treated as pseudonymous personal data.
-- Added `/ready`, request-ID validation and structured request completion
-  fields; tightened Dockerfiles to non-root users and pinned runtime image
-  tags, corrected S3 variable names, and added API/frontend health checks.
-- Updated README, security notes, environment example, CI, and this checkpoint.
+1. **Campus features (Section 2)**
+   - Added `categories`, `campus_locations` (seeded with KSIT areas: Classrooms, Laboratories, Library, Corridors, Canteen, Sports Ground, Security Desk), and `report_status_history` tables to SQLite (`backend/app/db/database.py`) and PostgreSQL migration (`db/migrations/002_campus_features.sql`).
+   - Added `CampusService` (`backend/app/services/campus_service.py`) and API router (`backend/app/api/campus.py`) covering categories/locations CRUD, report review queue (`pending_review` → approve/reject), claim approval/decline with recorded reason (decline returns item to `open`/`Approved/Published`), admin handover recording, and per-report status history.
+   - Configurable via `FINDIT_REQUIRE_ADMIN_APPROVAL` (defaults to `true`).
+   - Extended public listing search endpoints with `q`, `category`, `area`, `date_from`, and `date_to` filters while keeping details minimal and privacy-safe.
 
-## Files changed
+2. **Backend gaps (Section 4)**
+   - Added `POST /api/v1/auth/verify-email/resend` with 60-second cooldown, IP rate limit, OTP invalidation, and non-enumerating responses.
+   - Added `backend/app/core/sms.py` SMS OTP provider adapter (`FINDIT_SMS_PROVIDER`, `mock` for dev/tests, `webhook` for gateway, blocked mock/dev in production) with expiry, attempt limits, and cooldown.
+   - Added `backend/app/core/llm_assist.py` keeping `FINDIT_LLM_PROVIDER=none` by default with a redaction layer and tests proving private proof/PII never leaves the system.
+   - Raised backend coverage from **80%** to **86%** (30 passed tests).
 
-- Tooling/configuration: `.gitignore`, `.pre-commit-config.yaml`,
-  `pyproject.toml`, `backend/requirements-dev.txt`, `.github/workflows/ci.yml`.
-- Backend: auth/dependencies, config/container/email/storage/middleware,
-  database/main, audit/auth/admin/chat/embedding/matching/report/verification
-  services, and focused tests.
-- Delivery/docs: Dockerfiles, `docker-compose.yml`, `.env.example`, README,
-  `docs/SECURITY.md`, `PR_DESCRIPTION.md`, and `PROGRESS.md`.
+3. **Real mobile-first Next.js frontend (Section 3)**
+   - Replaced the generic `[page]` API form screen with dedicated App Router pages: landing (`/`), `/login`, `/signup` (with email verification & resend cooldown), `/dashboard`, `/report-lost`, `/report-found`, `/search`, `/matches` (lead-only), `/verification` (attempts left + lockout countdown), `/chat`, `/handover` (one-time code, expiry countdown, safety tips), `/reports/[type]/[id]` (status history timeline), `/profile` (phone OTP, MFA setup/enable/disable, consent, data export, deletion), and `/admin` (review queue, claims, categories/locations, flags, audit log, analytics).
+   - Strict cookie auth (`credentials: "include"`) + CSRF header (`X-CSRF-Token`), zero tokens in `localStorage`.
+
+4. **Demo seed script (Section 5.1)**
+   - Added `backend/scripts/seed_dev.py` (refuses to run in production; synthetic `@example.test` accounts only; seeds KSIT categories/locations and sample reports across statuses).
+
+5. **Security, CI & documentation (Sections 6, 8, 9)**
+   - Updated `.github/workflows/ci.yml` to include `bandit` and a Playwright job.
+   - Updated `docs/SECURITY.md` with SMS adapter, LLM redaction layer, campus review workflow, and maintained S3-compatible guidance (replacing archived MinIO recommendation).
+   - Created `docs/TEST_RESULTS.md` (T1–T10) and `docs/REPORT_FACTS.md` (generated strictly from source code).
 
 ## Validation results
 
-- Backend: `python -m pytest -q backend/tests --cov=backend/app
-  --cov-report=term:skip-covered` — **24 passed**, **80% coverage**
-  (2,947 statements; 584 missed). The requested 85% coverage target is not met.
-- `python -m ruff check backend`, `python -m ruff format --check backend`,
-  `python -m mypy backend/app` — passed.
-- `python -m bandit -r backend/app -q` — passed with narrow inline suppressions
-  for OAuth bearer type, allow-listed SQL identifiers, and offline-only model
-  loading.
-- `python -m pip_audit -r backend/requirements.txt` — no known vulnerabilities.
-- Frontend `npm run lint`, `npx tsc --noEmit`, `npm run build`, and
-  `npm audit --audit-level=high` — passed; zero npm advisories.
-- Compose YAML parses. No common credential-format matches found in the
-  working tree or reachable Git history. Runtime secret/database/upload paths
-  are untracked.
+- Backend: `python -m pytest -q backend/tests --cov=backend/app --cov-report=term:skip-covered` — **30 passed**, **86% coverage**.
+- `python -m ruff check backend`, `python -m ruff format --check backend`, `python -m mypy backend/app`, `python -m bandit -r backend/app -q` — passed.
+- Frontend: `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm audit --audit-level=high` — passed (0 vulnerabilities, legacy `[page]` route removed).
 
-## Known issues and unverified checks
+## Unverified / Manual items
 
-- Docker is unavailable, so image builds, Compose health, PostgreSQL/PostGIS/
-  pgvector, Redis/Celery execution, MinIO, and ClamAV were not exercised.
-- The Gitleaks pre-commit hook could not install/run: Windows Application
-  Control blocked its Go executable. The regex scan is only a partial
-  substitute, not a full Gitleaks scan. CI is configured to run Gitleaks.
-- Playwright is not configured and the current frontend uses generic API
-  operation screens; end-to-end account-to-handover/admin flows, screenshots,
-  and mobile/keyboard checks have not been performed.
-- SMTP delivery is implemented; phone OTP delivery and a user-facing
-  verification-code resend flow remain absent. External LLM evaluation is
-  intentionally disabled.
-- Coverage remains below target. PostgreSQL migration execution and schema
-  parity are unverified. MinIO community repositories were archived in 2026;
-  the pinned Compose MinIO service is for local integration only, not a
-  production recommendation.
-- Hardening commits `2af9bf6` and `85b7fdb` have been pushed successfully to
-  `origin/feature/complete-findit`. No PR exists.
-
-## Next steps
-
-1. Expand tests toward 85% and add Playwright user-flow tests when browser/
-   infrastructure support is available.
-2. Verify Docker/PostgreSQL/Redis/S3 adapters in an environment with Docker;
-   apply and test migrations before production use.
-3. Repository owner: set `main` as default, enable branch protection, and open
-   a PR using `PR_DESCRIPTION.md`.
+- Docker is unavailable in this environment: Docker image builds, PostgreSQL/PostGIS/pgvector migrations, Redis/Celery worker execution, and ClamAV were not exercised.
+- Playwright browser binaries are not installed in this environment: automated browser E2E runs and `docs/screenshots/fig_7_*.png` desktop/mobile screenshots were not generated.
+- Gitleaks binary is blocked locally by Windows Application Control (CI runs Gitleaks).
+- Manual GitHub steps for owner: set `main` as default branch, enable branch protection, and open the PR from `feature/complete-findit` into `main` using `PR_DESCRIPTION.md`.

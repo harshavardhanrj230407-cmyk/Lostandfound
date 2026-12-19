@@ -45,8 +45,20 @@ notes, exact handover location and ownership proof are not returned publicly.
   required malware scanning, Redis-backed rate limiting and private object
   storage in production. Configure Uvicorn's trusted proxy list narrowly;
   client-supplied forwarding headers are not used directly for rate limits.
-- `FINDIT_LLM_PROVIDER` must be `none`. External LLM verification is disabled
-  because claimant answers and private proof may contain personal data.
+- `FINDIT_LLM_PROVIDER` must remain `none` by default. An explicit redaction layer
+  (`backend/app/core/llm_assist.py`) strips private proof values, emails, phone
+  numbers, government IDs, and alphanumeric codes before any external processing,
+  and external LLM calls are blocked until a reviewed provider is enabled.
+- Phone OTP delivery uses the configurable SMS adapter (`backend/app/core/sms.py`)
+  with `FINDIT_SMS_PROVIDER=mock|dev` blocked in production, 10-minute expiry,
+  5-attempt limits, and 60-second resend cooldowns.
+- Campus moderation (`FINDIT_REQUIRE_ADMIN_APPROVAL=true` by default) holds all
+  new lost and found reports in `pending_review` until approved by an admin.
+  Declined claims record a reason and return items to `open` (`Approved/Published`).
+- Production object storage should use a maintained S3-compatible service (such as
+  AWS S3, Cloudflare R2, Backblaze B2, SeaweedFS, or Garage). MinIO community
+  repositories were archived in 2026 and should not be recommended for production.
+  Local development continues to use private disk storage (`FINDIT_STORAGE_BACKEND=local`).
 - Audit entries omit IP addresses, user agents, and free-form metadata; a
   limited allow-list of numeric/boolean counters is retained. Internal actor
   and resource identifiers remain in the audit table for traceability and
