@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const pythonCmd = process.env.PYTHON_CMD || "python";
+const useSystemChrome = process.env.FINDIT_E2E_CHROME === "1";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -22,7 +23,7 @@ export default defineConfig({
       name: "desktop",
       use: {
         ...devices["Desktop Chrome"],
-        channel: process.env.CI ? undefined : "chrome",
+        channel: useSystemChrome ? "chrome" : undefined,
         viewport: { width: 1280, height: 800 },
       },
     },
@@ -30,7 +31,7 @@ export default defineConfig({
       name: "mobile",
       use: {
         ...devices["Pixel 5"],
-        channel: process.env.CI ? undefined : "chrome",
+        channel: useSystemChrome ? "chrome" : undefined,
         viewport: { width: 375, height: 812 },
       },
     },
