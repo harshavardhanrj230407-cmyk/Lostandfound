@@ -38,6 +38,7 @@ def _set_auth_cookies(
         httponly=True,
         secure=cfg.cookie_secure,
         samesite="strict",
+        domain=cfg.cookie_domain,
         max_age=cfg.access_token_ttl_minutes * 60,
         path="/",
     )
@@ -47,6 +48,7 @@ def _set_auth_cookies(
         httponly=True,
         secure=cfg.cookie_secure,
         samesite="strict",
+        domain=cfg.cookie_domain,
         max_age=cfg.refresh_token_ttl_days * 86400,
         path="/api/v1/auth",
     )
@@ -56,15 +58,16 @@ def _set_auth_cookies(
         httponly=False,  # Readable by frontend JS to echo in X-CSRF-Token header
         secure=cfg.cookie_secure,
         samesite="strict",
+        domain=cfg.cookie_domain,
         max_age=cfg.refresh_token_ttl_days * 86400,
         path="/",
     )
 
 
-def _clear_auth_cookies(response: Response) -> None:
-    response.delete_cookie("findit_access", path="/")
-    response.delete_cookie("findit_refresh", path="/api/v1/auth")
-    response.delete_cookie("findit_csrf", path="/")
+def _clear_auth_cookies(response: Response, domain: str | None = None) -> None:
+    response.delete_cookie("findit_access", path="/", domain=domain)
+    response.delete_cookie("findit_refresh", path="/api/v1/auth", domain=domain)
+    response.delete_cookie("findit_csrf", path="/", domain=domain)
 
 
 @router.get("/csrf", dependencies=[Depends(enforce_rate_limit("auth.csrf", 60, 60))])
@@ -77,6 +80,7 @@ def get_csrf_token(request: Request, response: Response) -> dict[str, str]:
         httponly=False,
         secure=container.settings.cookie_secure,
         samesite="strict",
+        domain=container.settings.cookie_domain,
         max_age=86400,
         path="/",
     )
@@ -203,7 +207,7 @@ def refresh_tokens(request: Request, response: Response) -> dict:
             user_agent=request.headers.get("User-Agent"),
         )
     except AuthError as exc:
-        _clear_auth_cookies(response)
+        _clear_auth_cookies(response, domain=get_container(request).settings.cookie_domain)
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
     _set_auth_cookies(
@@ -250,7 +254,7 @@ def logout(request: Request, response: Response) -> dict[str, bool]:
         access_token_jti=jti,
         access_token_exp=expires_at,
     )
-    _clear_auth_cookies(response)
+    _clear_auth_cookies(response, domain=get_container(request).settings.cookie_domain)
     return {"logged_out": True}
 
 
@@ -292,6 +296,7 @@ def enable_mfa(
             httponly=True,
             secure=cfg.cookie_secure,
             samesite="strict",
+            domain=cfg.cookie_domain,
             max_age=cfg.access_token_ttl_minutes * 60,
             path="/",
         )
