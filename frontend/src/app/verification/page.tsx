@@ -170,6 +170,12 @@ function VerificationContent() {
             </div>
           ) : null}
 
+          {["passed_awaiting_finder", "passed_awaiting_admin", "verified", "handover_scheduled", "returned_closed"].includes(claim.status) ? (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-900">
+              Ownership verification is complete for this claim ({claim.status_label || claim.status}).
+            </div>
+          ) : null}
+
           <div className="space-y-4">
             {claim.questions.map((q, idx) => (
               <div key={q.question_id}>
@@ -184,7 +190,10 @@ function VerificationContent() {
                   onChange={(e) =>
                     setAnswers((prev) => ({ ...prev, [q.question_id]: e.target.value }))
                   }
-                  disabled={lockSeconds > 0}
+                  disabled={
+                    lockSeconds > 0 ||
+                    ["passed_awaiting_finder", "passed_awaiting_admin", "verified", "handover_scheduled", "returned_closed"].includes(claim.status)
+                  }
                 />
               </div>
             ))}
@@ -192,7 +201,12 @@ function VerificationContent() {
 
           <button
             type="submit"
-            disabled={loading || lockSeconds > 0 || claim.attempts_remaining === 0}
+            disabled={
+              loading ||
+              lockSeconds > 0 ||
+              claim.attempts_remaining === 0 ||
+              ["passed_awaiting_finder", "passed_awaiting_admin", "verified", "handover_scheduled", "returned_closed"].includes(claim.status)
+            }
             className="btn-primary w-full"
           >
             Submit ownership answers

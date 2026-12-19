@@ -77,8 +77,9 @@ Mapped in `backend/app/services/campus_service.py` (`STATUS_LABELS`):
 
 ## 7. Test Counts & Coverage
 
-- Backend unit/API suite: **30 tests** (24 original + 6 new campus/gap tests), **86% coverage** across `backend/app` (exceeds 85% goal).
-- Static checks: `ruff check`, `ruff format --check`, `mypy backend/app`, `bandit -r backend/app`.
+- Backend unit/API suite: **32 tests passed**, **86% coverage** across `backend/app` (3,455 statements, 469 missed; exceeds 85% goal).
+- Playwright E2E suite: **2 tests passed** (`desktop` 1280×800 and `mobile` 375×812), 14 screenshots saved in `docs/screenshots/`.
+- Static checks: `ruff check`, `ruff format --check`, `mypy backend/app`, `bandit -r backend/app`, `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm audit --audit-level=high` (0 vulnerabilities).
 
 ## 8. Limitations (What the App Still Does NOT Do)
 
