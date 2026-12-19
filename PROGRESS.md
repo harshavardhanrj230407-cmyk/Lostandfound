@@ -33,3 +33,19 @@
 - **Docker / PostgreSQL (PostGIS + pgvector) / Redis / Celery / ClamAV**: Docker is not installed on this machine.
 - **Gitleaks binary**: Blocked locally by Windows Application Control (configured to run in GitHub Actions CI with `.gitleaks.toml`).
 - **Owner GitHub steps**: Set `main` as default branch, enable branch protection requiring CI checks, and open PR `feature/complete-findit` → `main` using `PR_DESCRIPTION.md`.
+
+## Final verification branch (`feature/final-verification`, 2026-12-19)
+
+- Added `frontend/AGENTS.md` to `.gitignore`.
+- Recreated ignored local-only files in dev mode: `.env`, `backend/.dev_runtime_keys.json`, and `backend/findit_dev.db` via `backend/scripts/seed_dev.py`. Verified none are tracked.
+- **Section 1 (Playwright T1–T10)**: Expanded `frontend/e2e/findit.spec.ts` to 5 independent tests per viewport (**10 passed**: 5 desktop + 5 mobile) covering register, 60s email resend cooldown, verify, login, keyboard nav, storage safety, `X-CSRF-Token` header on every mutation, required-field rejection, admin denied/approve, search with keyword/category/campus-area/date filters, possible match lead-only, claim pass, 3-attempt lockout countdown, admin decline with reason, admin approve + handover, and status history.
+- **Real app bug fixed**: `list_public_found` and `list_public_lost` in `backend/app/services/report_service.py` now treat bare `YYYY-MM-DD` `date_to` values as inclusive end-of-day (`T23:59:59.999999+00:00`).
+- **Section 2 (Browser config)**: `frontend/playwright.config.ts` uses system Chrome only when `FINDIT_E2E_CHROME=1`; defaults to bundled Chromium. Documented in `README.md`.
+- **Section 3 (Resend button)**: Verified `frontend/src/app/signup/page.tsx` wires the "Resend verification code" button with a 60s cooldown backed by `POST /api/v1/auth/verify-email/resend`; covered by Playwright T1; updated `README.md`.
+- **Section 4 (Screenshots & TEST_RESULTS)**: Visually inspected all 14 PNGs in `docs/screenshots/`. Fixed sticky-header overlap in `fig_7_4_report_submission.png` / `_mobile.png` (`window.scrollTo(0, 0)`) and recaptured `fig_7_7_claim_form_mobile.png` on a fresh `pending_verification` claim. Rewrote `docs/TEST_RESULTS.md`.
+- **Section 5 (Backend tests & coverage)**: Added `backend/tests/test_security_and_coverage.py`. **41 passed in 10.36s**, **88% coverage** (`captcha.py` 100%, `sms.py` 100%, `moderation.py` 99%, `embeddings.py` 76%).
+- **Section 6 (Hardening & docs)**: Added clear status-specific `401`/`403`/`429` fallback messages in `frontend/src/lib/api.ts`; verified `docs/SECURITY.md` and `middleware.py` headers/request IDs/strict CORS.
+- **Section 7 (Docker & Postgres)**: Confirmed Docker is not installed (`Get-Command docker` empty); reviewed `db/Dockerfile`, `backend/Dockerfile`, `frontend/Dockerfile` (non-root users, pinned base images, `002_campus_features.sql` copied).
+- **Section 8 (CI)**: Verified `.github/workflows/ci.yml` and `.gitleaks.toml` (only allowlists `@example.test`/dev placeholders and test fixtures).
+- **Section 9 (Demo & report facts)**: Created `docs/DEMO.md` (Windows PowerShell, no Docker) and updated `docs/REPORT_FACTS.md` and `PR_DESCRIPTION.md`.
+- **Section 10 (Push & PR)**: Running final gates, committing cleanly (no trailers), pushing, and opening PR into `main`.

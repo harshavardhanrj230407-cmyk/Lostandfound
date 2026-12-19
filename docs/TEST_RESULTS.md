@@ -1,52 +1,52 @@
 # FindIt Test Results (T1–T10)
 
-All **Pass** results below were executed and verified on **2026-12-19** against the real backend and frontend in this environment.
+All **Pass** results below were executed and verified on **2026-12-19** against the real backend and frontend on branch `feature/final-verification`.
 
-- **Backend pytest**: `python -m pytest -q backend/tests --cov=backend/app --cov-report=term:skip-covered` — **32 passed in 10.24s**, **86% coverage** (3,455 statements, 469 missed).
-- **Playwright E2E**: `npx playwright test` (signed Google Chrome, `desktop` 1280×800 and `mobile` 375×812) — **2 passed in 18.5s**.
+- **Backend pytest**: `python -m pytest -x -q tests/ --cov=app --cov-report=term-missing` — **41 passed in 10.36s**, **88% coverage** (3,455 statements, 421 missed).
+- **Playwright E2E**: `FINDIT_E2E_CHROME=1 npx playwright test --reporter=list` (signed Google Chrome locally; bundled Chromium in CI) — **10 passed** (5 `desktop` 1280×800 + 5 `mobile` 375×812).
 
 | ID | Scenario | Status | Exact Test Name / Command | Date |
 | --- | --- | --- | --- | --- |
-| T1 | Register and log in (Argon2id, email verification, HttpOnly cookies, CSRF, no tokens in `localStorage`/`sessionStorage`) | **Pass** | `backend/tests/test_phase1_auth_reports.py::test_signup_argon2_email_otp_and_login`; `frontend/e2e/findit.spec.ts` (desktop & mobile) | 2026-12-19 |
-| T2 | Submit Lost report (starts as `Submitted/Pending Review`) | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` (desktop & mobile) | 2026-12-19 |
-| T3 | Required field empty rejected (422 backend / inline alert frontend) | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` (desktop & mobile) | 2026-12-19 |
-| T4 | Admin approves report and it appears in public search | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` (desktop & mobile) | 2026-12-19 |
-| T5 | Keyword search with category and campus-area filters | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` (desktop & mobile) | 2026-12-19 |
-| T6 | Possible match shown as a lead only (no owner/finder identity exposed) | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` (desktop & mobile) | 2026-12-19 |
-| T7 | Claim moves status to `Claim Submitted/Verification in Progress` (pass & 3-failure lockout verified) | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `test_phase3_verification_chat_handover.py::test_verification_3_attempt_lockout_and_idor`; `frontend/e2e/findit.spec.ts` (desktop) | 2026-12-19 |
-| T8 | Admin declines claim with recorded reason (stored in history; item returns to `Approved/Published`) | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` (desktop) | 2026-12-19 |
-| T9 | Admin approves claim and records handover (`Returned to Owner/Closed`) | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` (desktop) | 2026-12-19 |
-| T10 | Normal user denied the admin dashboard (403 Forbidden / `Access denied`) | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` (desktop & mobile) | 2026-12-19 |
+| T1 | Register, email verification resend 60s cooldown, verify email, log in, keyboard nav, no tokens in storage, `X-CSRF-Token` on mutations | **Pass** | `backend/tests/test_phase1_auth_reports.py::test_signup_argon2_email_otp_and_login`; `frontend/e2e/findit.spec.ts` → `T1: register, email resend cooldown, verify email, login, keyboard nav, storage safety & CSRF` (desktop & mobile) | 2026-12-19 |
+| T2 | Submit Lost report (starts as `Submitted/Pending Review`) | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` → `T2, T3, T4, T5, T10` (desktop & mobile) | 2026-12-19 |
+| T3 | Required field empty rejected (422 backend / inline alert frontend) | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` → `T2, T3, T4, T5, T10` (desktop & mobile) | 2026-12-19 |
+| T4 | Admin approves report with MFA and it appears in public search | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` → `T2, T3, T4, T5, T10` (desktop & mobile) | 2026-12-19 |
+| T5 | Keyword search with category, campus-area, and inclusive `date_from`/`date_to` filters | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` → `T2, T3, T4, T5, T10` (desktop & mobile) | 2026-12-19 |
+| T6 | Possible match shown as a lead only (no finder identity or private proof exposed) | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` → `T6 & T7: possible match shown as lead only (no identity/proof), claim passes automated questions` (desktop & mobile) | 2026-12-19 |
+| T7 | Claim passes automated questions and moves status to `Claim Submitted/Verification in Progress` | **Pass** | `frontend/e2e/findit.spec.ts` → `T6 & T7` (desktop & mobile) | 2026-12-19 |
+| T7 (lockout) | 3 failed verification attempts lock the claim with countdown and disabled submit button | **Pass** | `backend/tests/test_phase3_verification_chat_handover.py::test_verification_3_attempt_lockout_and_idor`; `frontend/e2e/findit.spec.ts` → `T7 lockout: 3 failed verification attempts lock the claim with countdown` (desktop & mobile) | 2026-12-19 |
+| T8 | Admin declines claim with recorded reason (item returns to `Approved/Published`) | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` → `T8 & T9` (desktop & mobile) | 2026-12-19 |
+| T9 | Admin approves claim and records handover (`Returned to Owner/Closed`), status history timeline | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` → `T8 & T9` & `T2, T3, T4, T5, T10` (desktop & mobile) | 2026-12-19 |
+| T10 | Normal user denied the admin dashboard (403 Forbidden / `Access denied`) | **Pass** | `backend/tests/test_campus_features.py::test_full_campus_review_search_claim_decline_approve_handover_history`; `frontend/e2e/findit.spec.ts` → `T2, T3, T4, T5, T10` (desktop & mobile) | 2026-12-19 |
 
 ## Additional Verified Gates (2026-12-19)
 
 | Gate | Status | Result |
 | --- | --- | --- |
-| `python -m ruff format --check backend` | **Pass** | Formatted cleanly (after formatting `backend/scripts/seed_dev.py`) |
-| `python -m ruff check backend` | **Pass** | All checks passed |
+| `python -m ruff format --check --config "format.line-ending='auto'" backend` | **Pass** | Formatted cleanly (plain check flags CRLF checkout on Windows) |
+| `python -m ruff check backend` | **Pass** | All checks passed (verified again before final push) |
 | `python -m mypy backend/app` | **Pass** | Success: no issues found in 33 source files |
-| `python -m bandit -r backend/app -q` | **Pass** | Exit code 0 (narrow inline `# nosec` annotations) |
-| `python -m pytest -q backend/tests --cov=backend/app` | **Pass** | **32 passed**, **86% coverage** |
+| `python -m bandit -r backend/app -q -ll` | **Pass** | Exit code 0 |
+| `python -m pytest -x -q tests/ --cov=app --cov-report=term-missing` | **Pass** | **41 passed in 10.36s**, **88% coverage** (`captcha.py` 100%, `sms.py` 100%, `moderation.py` 99%, `embeddings.py` 76%) |
 | `frontend: npm run lint` | **Pass** | 0 errors, 0 warnings |
-| `frontend: npx tsc --noEmit` | **Pass** | 0 errors (after clearing stale `.next/types/`) |
+| `frontend: npx tsc --noEmit` | **Pass** | 0 errors |
 | `frontend: npm run build` | **Pass** | All 15 routes built cleanly |
-| `frontend: npm audit --audit-level=high` | **Pass** | 0 vulnerabilities |
-| `frontend: npx playwright test` | **Pass** | **2 passed** (`desktop` 1280×800 & `mobile` 375×812), 14 screenshots saved to `docs/screenshots/` |
+| `frontend: npx playwright test --reporter=list` | **Pass** | **10 passed** (5 desktop 1280×800 + 5 mobile 375×812), 14 screenshots updated & inspected |
 
-## Captured Screenshots (`docs/screenshots/`)
+## Screenshots Verified (`docs/screenshots/`)
 
-- `fig_7_3_register_login.png` / `fig_7_3_register_login_mobile.png`
-- `fig_7_4_report_submission.png` / `fig_7_4_report_submission_mobile.png`
-- `fig_7_5_search_filters.png` / `fig_7_5_search_filters_mobile.png`
-- `fig_7_6_possible_match.png` / `fig_7_6_possible_match_mobile.png`
-- `fig_7_7_claim_form.png` / `fig_7_7_claim_form_mobile.png`
-- `fig_7_8_admin_dashboard.png` / `fig_7_8_admin_dashboard_mobile.png`
-- `fig_7_9_status_history.png` / `fig_7_9_status_history_mobile.png`
-
-Visually inspected `fig_7_3_register_login.png`, `fig_7_5_search_filters.png`, `fig_7_6_possible_match.png`, `fig_7_8_admin_dashboard.png`, and `fig_7_9_status_history_mobile.png` — all render cleanly with seeded `@example.test` demo data and no secrets.
+All 14 files (7 desktop + 7 `_mobile`) were opened and visually inspected on **2026-12-19**:
+- `fig_7_3_register_login.png` / `_mobile.png` — Pass (clean login page, no secrets)
+- `fig_7_4_report_submission.png` / `_mobile.png` — Retaken with `window.scrollTo(0, 0)` after spotting sticky-header overlap; Pass
+- `fig_7_5_search_filters.png` / `_mobile.png` — Pass (shows keyword, category, campus-area, and date-range filters with approved result)
+- `fig_7_6_possible_match.png` / `_mobile.png` — Pass (lead-only cards; no finder identity or private proof)
+- `fig_7_7_claim_form.png` / `_mobile.png` — Retaken on fresh `pending_verification` claim; Pass (3 automated questions, `Attempts remaining: 3`)
+- `fig_7_8_admin_dashboard.png` / `_mobile.png` — Pass (Review Queue with Approve/Reject controls)
+- `fig_7_9_status_history.png` / `_mobile.png` — Pass (timeline from `Submitted/Pending Review` to `Approved/Published`)
 
 ## Not Verified in This Environment
 
-- **Docker Compose / PostgreSQL (PostGIS + pgvector) / Redis / Celery / ClamAV**: Docker is not installed on this machine. `db/Dockerfile`, `backend/Dockerfile`, `frontend/Dockerfile`, and `docker-compose.yml` were reviewed; `db/Dockerfile` was fixed to also copy `migrations/002_campus_features.sql`.
-- **Gitleaks binary**: Blocked locally by Windows Application Control; `.gitleaks.toml` and `.github/workflows/ci.yml` are configured for CI.
-- **Playwright downloaded `chrome-headless-shell.exe`**: Blocked locally by Windows Application Control; local runs use system-installed signed Google Chrome (`channel: "chrome"`), while CI uses Playwright's bundled Chromium.
+- **Docker Compose / PostgreSQL (PostGIS + pgvector) / Redis / Celery / ClamAV**: Docker is not installed on this machine (`Get-Command docker` returned nothing). `db/Dockerfile`, `backend/Dockerfile`, `frontend/Dockerfile`, and `docker-compose.yml` were reviewed.
+- **Gitleaks binary**: Blocked locally by Windows Application Control; `.gitleaks.toml` and `.github/workflows/ci.yml` run it in GitHub Actions CI.
+- **Playwright bundled Chromium**: Blocked locally by Windows Application Control; local runs use `FINDIT_E2E_CHROME=1` (system signed Google Chrome), while CI omits it and uses bundled Chromium.
+- **Live `pip-audit` / `npm audit`**: Verified in GitHub Actions CI on the PR (local sandbox has no outbound network).

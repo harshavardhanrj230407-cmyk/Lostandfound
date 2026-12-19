@@ -133,6 +133,12 @@ an in-memory Celery broker and rate limiter, deterministic embeddings,
 development CAPTCHA, and reduced-cost Argon2id. Production Argon2id parameters
 remain unchanged.
 
+For Playwright end-to-end tests (`cd frontend && npx playwright test`),
+Playwright uses its bundled Chromium by default (including in CI). On Windows
+machines where Application Control blocks Playwright's unsigned headless shell,
+set `$env:FINDIT_E2E_CHROME = "1"` before running `npx playwright test` to use
+system-installed signed Google Chrome.
+
 ## API notes
 
 Every route is under `/api/v1`; interactive OpenAPI is available at `/docs`.
@@ -161,9 +167,14 @@ the backend; hiding a frontend control is not an access-control mechanism.
   create/edit triggers matching in-process; configure persistent broker/result
   backend values for scheduled and asynchronous jobs.
 - Production email uses the SMTP adapter; set host, sender, and credentials as
-  required. Email delivery failure is surfaced, but signup creates the account
-  before attempting delivery, so an operator must handle retry/resend until a
-  user-facing resend flow is added. Phone OTP delivery is not integrated.
+  required. Email delivery failure is surfaced, and signup creates the account
+  before attempting delivery; users can retry verification codes via the
+  "Resend verification code" button on the signup verification screen (with a
+  60-second cooldown) backed by `POST /api/v1/auth/verify-email/resend`. Phone
+  OTP uses the `FINDIT_SMS_PROVIDER` adapter (`mock`/`dev` locally,
+  `none`/`webhook` in production with `FINDIT_SMS_WEBHOOK_URL` and
+  `FINDIT_SMS_API_KEY`), with API endpoints at `/api/v1/auth/phone/request-otp`
+  and `/api/v1/auth/phone/verify-otp`.
 - `/health` is a liveness endpoint; `/ready` checks database availability.
   Request logs include a validated request ID, method, path, status, and
   duration, but exclude request bodies, IP addresses, and user-agent values.

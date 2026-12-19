@@ -65,7 +65,20 @@ export async function apiRequest<T = unknown>(
   });
 
   if (!res.ok) {
-    let message = `Request failed (${res.status})`;
+    const retryHeader = res.headers.get("Retry-After");
+    const retryAfter = retryHeader ? Number.parseInt(retryHeader, 10) : undefined;
+    const validRetry = Number.isFinite(retryAfter) ? retryAfter : undefined;
+
+    let message =
+      res.status === 401
+        ? "Your session has expired or you are not signed in. Please sign in and try again."
+        : res.status === 403
+          ? "You do not have permission to perform this action."
+          : res.status === 429
+            ? validRetry
+              ? `Too many requests. Please wait ${validRetry} seconds and try again.`
+              : "Too many requests. Please wait a moment and try again."
+            : `Request failed (${res.status})`;
     try {
       const data = (await res.json()) as { detail?: string | { msg?: string }[] };
       if (typeof data.detail === "string") {
@@ -74,12 +87,10 @@ export async function apiRequest<T = unknown>(
         message = data.detail.map((d) => d.msg).join("; ");
       }
     } catch {
-      // keep default message
+      // keep friendly status-specific fallback message
     }
-    const retryHeader = res.headers.get("Retry-After");
-    const retryAfter = retryHeader ? Number.parseInt(retryHeader, 10) : undefined;
     const mfaRequired = res.headers.get("X-MFA-Required") === "true";
-    throw new ApiError(message, res.status, Number.isFinite(retryAfter) ? retryAfter : undefined, mfaRequired);
+    throw new ApiError(message, res.status, validRetry, mfaRequired);
   }
 
   if (res.status === 204) return undefined as T;
