@@ -26,7 +26,11 @@ class CaptchaVerifier:
 
         cleaned = token.strip()
         if self._provider == "dev":
-            if cleaned.lower().startswith("invalid") or cleaned.lower() == "bot" or len(cleaned) < 4:
+            if (
+                cleaned.lower().startswith("invalid")
+                or cleaned.lower() == "bot"
+                or len(cleaned) < 4
+            ):
                 raise CaptchaVerificationError("CAPTCHA verification failed.")
             return
 

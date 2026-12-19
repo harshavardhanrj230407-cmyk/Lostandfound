@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pyotp
+
+from app.db.database import DatabaseUnavailable
 from tests.conftest import make_sample_jpeg_with_exif, register_and_login
 
 
@@ -18,7 +20,9 @@ def test_admin_rbac_mfa_moderation_merge_suspend_and_analytics(app_ctx):
     assert client.get("/api/v1/admin/analytics", headers=regular["headers"]).status_code == 403
 
     # Promote admin@example.com to admin in DB, but session does NOT yet have MFA verified
-    container.db.execute("UPDATE users SET role = 'admin' WHERE id = ?", (admin_session["user"]["id"],))
+    container.db.execute(
+        "UPDATE users SET role = 'admin' WHERE id = ?", (admin_session["user"]["id"],)
+    )
     fresh_no_mfa_login = client.post(
         "/api/v1/auth/login",
         json={"email": "admin@example.com", "password": "StrongPass123!"},
@@ -30,11 +34,13 @@ def test_admin_rbac_mfa_moderation_merge_suspend_and_analytics(app_ctx):
     # Enable TOTP MFA on admin account -> now admin endpoints succeed
     setup = client.post("/api/v1/auth/mfa/setup", headers=no_mfa_headers).json()
     code = pyotp.TOTP(setup["secret"]).now()
-    enabled = client.post("/api/v1/auth/mfa/enable", json={"code": code}, headers=no_mfa_headers).json()
+    enabled = client.post(
+        "/api/v1/auth/mfa/enable", json={"code": code}, headers=no_mfa_headers
+    ).json()
     admin_headers = {"Authorization": f"Bearer {enabled['access_token']}"}
 
     # Regular user creates two duplicate lost reports & flags one
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     r1 = client.post(
         "/api/v1/reports/lost",
         headers=regular["headers"],
@@ -70,17 +76,25 @@ def test_admin_rbac_mfa_moderation_merge_suspend_and_analytics(app_ctx):
     queue = client.get("/api/v1/admin/moderation", headers=admin_headers).json()
     assert len(queue["flags"]) >= 1
     flag_id = queue["flags"][0]["id"]
-    assert client.post(
-        f"/api/v1/admin/flags/{flag_id}/resolve",
-        headers=admin_headers,
-        json={"status": "resolved_action", "resolution_note": "Merged duplicate report"},
-    ).status_code == 200
+    assert (
+        client.post(
+            f"/api/v1/admin/flags/{flag_id}/resolve",
+            headers=admin_headers,
+            json={"status": "resolved_action", "resolution_note": "Merged duplicate report"},
+        ).status_code
+        == 200
+    )
 
     # Merge duplicate report
     merge = client.post(
         "/api/v1/admin/reports/merge",
         headers=admin_headers,
-        json={"report_type": "lost", "primary_id": r1, "duplicate_id": r2, "reason": "Exact duplicate"},
+        json={
+            "report_type": "lost",
+            "primary_id": r1,
+            "duplicate_id": r2,
+            "reason": "Exact duplicate",
+        },
     )
     assert merge.status_code == 200
 
@@ -122,9 +136,12 @@ def test_dpdp_export_account_deletion_retention_purge_rate_limits_and_headers(ap
     assert h_resp.headers["X-Frame-Options"] == "DENY"
     assert "Strict-Transport-Security" in h_resp.headers
     assert "Content-Security-Policy" in h_resp.headers
+    ready = client.get("/ready", headers={"X-Request-ID": "safe-request-id"})
+    assert ready.status_code == 200
+    assert ready.headers["X-Request-ID"] == "safe-request-id"
 
     # Create report + image, export DPDP JSON, then delete account
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     lost_id = client.post(
         "/api/v1/reports/lost",
         headers=u["headers"],
@@ -217,3 +234,16 @@ def test_untrusted_forwarded_for_cannot_bypass_ip_rate_limit(app_ctx):
         headers={"X-Forwarded-For": "203.0.113.99"},
     )
     assert limited.status_code == 429
+
+
+def test_readiness_returns_service_unavailable_when_database_fails(app_ctx, monkeypatch):
+    _, client, container = app_ctx
+
+    def fail_connection():
+        raise DatabaseUnavailable("database unavailable")
+
+    monkeypatch.setattr(container.db, "check_connection", fail_connection)
+    response = client.get("/ready")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Database is unavailable."

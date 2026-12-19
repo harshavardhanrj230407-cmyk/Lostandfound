@@ -94,7 +94,9 @@ class CryptoService:
         self._pii_hmac_key = pii_hmac_key.encode("utf-8")
         self._column_key = column_master_key
 
-    def encrypt_envelope_json(self, payload: dict[str, Any] | list[Any], aad: str) -> EnvelopeCiphertext:
+    def encrypt_envelope_json(
+        self, payload: dict[str, Any] | list[Any], aad: str
+    ) -> EnvelopeCiphertext:
         aad_bytes = aad.encode("utf-8")
         dek = AESGCM.generate_key(bit_length=256)
         wrapped_dek, key_version = self._kms.wrap_dek(dek, aad_bytes)

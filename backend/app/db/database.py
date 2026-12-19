@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 SQLITE_SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -73,6 +74,12 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
 CREATE INDEX IF NOT EXISTS idx_refresh_user ON refresh_tokens (user_id);
 CREATE INDEX IF NOT EXISTS idx_refresh_family ON refresh_tokens (token_family_id);
 
+CREATE TABLE IF NOT EXISTS revoked_access_tokens (
+    jti TEXT PRIMARY KEY,
+    expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_revoked_access_expires ON revoked_access_tokens (expires_at);
+
 CREATE TABLE IF NOT EXISTS otp_challenges (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -84,6 +91,40 @@ CREATE TABLE IF NOT EXISTS otp_challenges (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_otp_user ON otp_challenges (user_id, channel, created_at);
+
+CREATE TABLE IF NOT EXISTS categories (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS campus_locations (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    area_type TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    latitude REAL NOT NULL DEFAULT 12.9052,
+    longitude REAL NOT NULL DEFAULT 77.5621,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS report_status_history (
+    id TEXT PRIMARY KEY,
+    report_type TEXT NOT NULL CHECK (report_type IN ('lost', 'found')),
+    report_id TEXT NOT NULL,
+    from_status TEXT,
+    to_status TEXT NOT NULL,
+    actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    actor_role TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_status_history_report ON report_status_history (report_type, report_id, created_at);
 
 CREATE TABLE IF NOT EXISTS lost_reports (
     id TEXT PRIMARY KEY,
@@ -106,9 +147,13 @@ CREATE TABLE IF NOT EXISTS lost_reports (
     reward_amount REAL,
     reward_currency TEXT NOT NULL DEFAULT 'INR',
     contact_preference TEXT NOT NULL DEFAULT 'in_app_only' CHECK (contact_preference IN ('in_app_only', 'opt_in_after_verify')),
-    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN (
-        'open', 'potential_match', 'verification_pending', 'verified',
-        'handover_scheduled', 'returned_closed', 'expired', 'disputed'
+    campus_location_id TEXT REFERENCES campus_locations(id) ON DELETE SET NULL,
+    review_note TEXT,
+    reviewed_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    reviewed_at TEXT,
+    status TEXT NOT NULL DEFAULT 'pending_review' CHECK (status IN (
+        'pending_review', 'open', 'potential_match', 'verification_pending', 'verified',
+        'handover_scheduled', 'returned_closed', 'rejected', 'expired', 'disputed'
     )),
     text_embedding TEXT,
     image_embedding TEXT,
@@ -142,9 +187,13 @@ CREATE TABLE IF NOT EXISTS found_reports (
     inspection_notes_ciphertext BLOB,
     inspection_notes_iv BLOB,
     inspection_notes_tag BLOB,
-    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN (
-        'open', 'potential_match', 'verification_pending', 'verified',
-        'handover_scheduled', 'returned_closed', 'expired', 'disputed'
+    campus_location_id TEXT REFERENCES campus_locations(id) ON DELETE SET NULL,
+    review_note TEXT,
+    reviewed_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    reviewed_at TEXT,
+    status TEXT NOT NULL DEFAULT 'pending_review' CHECK (status IN (
+        'pending_review', 'open', 'potential_match', 'verification_pending', 'verified',
+        'handover_scheduled', 'returned_closed', 'rejected', 'expired', 'disputed'
     )),
     text_embedding TEXT,
     image_embedding TEXT,
@@ -221,9 +270,13 @@ CREATE TABLE IF NOT EXISTS claims (
     claimant_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     finder_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     status TEXT NOT NULL DEFAULT 'pending_verification' CHECK (status IN (
-        'pending_verification', 'locked_out', 'passed_awaiting_finder',
-        'verified', 'handover_scheduled', 'returned_closed', 'rejected', 'disputed'
+        'pending_verification', 'locked_out', 'passed_awaiting_finder', 'passed_awaiting_admin',
+        'admin_declined', 'verified', 'handover_scheduled', 'returned_closed', 'rejected', 'disputed'
     )),
+    admin_decision_reason TEXT,
+    admin_decided_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    admin_decided_at TEXT,
+    handover_recorded_by TEXT REFERENCES users(id) ON DELETE SET NULL,
     questions_ciphertext BLOB NOT NULL,
     questions_iv BLOB NOT NULL,
     questions_tag BLOB NOT NULL,
@@ -386,6 +439,98 @@ class Database:
             self._sqlite_conn.row_factory = sqlite3.Row
             self._sqlite_conn.executescript(SQLITE_SCHEMA)
             self._sqlite_conn.commit()
+            self._seed_default_campus_metadata()
+
+    def _seed_default_campus_metadata(self) -> None:
+        """Seed default categories and KSIT campus areas (no personal data)."""
+        from datetime import UTC, datetime
+
+        now_iso = datetime.now(UTC).isoformat()
+        default_categories = [
+            ("phone", "Phone & Electronics", "Mobile phones, laptops, chargers, earphones"),
+            ("wallet", "Wallet & Cards", "Wallets, purses, ATM/metro cards"),
+            ("keys", "Keys", "Room, locker, bike, and car keys"),
+            ("bag", "Bag & Backpack", "Backpacks, laptop bags, pouches"),
+            ("documents", "Documents & ID", "Student ID cards, notebooks, certificates"),
+            ("jewelry", "Jewelry & Watches", "Watches, rings, bracelets, spectacles"),
+            ("pets", "Pets", "Lost or found pets near campus"),
+            ("other", "Other", "Bottles, umbrellas, stationery, and misc items"),
+        ]
+        for cid, name, desc in default_categories:
+            self.execute(
+                """
+                INSERT OR IGNORE INTO categories (id, name, description, is_active, created_at, updated_at)
+                VALUES (?, ?, ?, 1, ?, ?)
+                """,
+                (cid, name, desc, now_iso, now_iso),
+            )
+        default_locations = [
+            (
+                "ksit-classrooms",
+                "Classrooms",
+                "classrooms",
+                "KSIT academic lecture halls and classrooms",
+                12.9052,
+                77.5621,
+            ),
+            (
+                "ksit-laboratories",
+                "Laboratories",
+                "laboratories",
+                "Computer, electronics, and science labs",
+                12.9054,
+                77.5623,
+            ),
+            (
+                "ksit-library",
+                "Library",
+                "library",
+                "KSIT central library and reading room",
+                12.9050,
+                77.5619,
+            ),
+            (
+                "ksit-corridors",
+                "Corridors",
+                "corridors",
+                "Main building corridors and staircases",
+                12.9053,
+                77.5622,
+            ),
+            (
+                "ksit-canteen",
+                "Canteen",
+                "canteen",
+                "Campus canteen and food court area",
+                12.9049,
+                77.5625,
+            ),
+            (
+                "ksit-sports-ground",
+                "Sports Ground",
+                "sports_ground",
+                "Outdoor playground and sports area",
+                12.9047,
+                77.5617,
+            ),
+            (
+                "ksit-security-desk",
+                "Security Desk",
+                "security_desk",
+                "Main gate security office and lost-and-found desk",
+                12.9056,
+                77.5620,
+            ),
+        ]
+        for lid, name, area_type, desc, lat, lon in default_locations:
+            self.execute(
+                """
+                INSERT OR IGNORE INTO campus_locations (
+                    id, name, area_type, description, latitude, longitude, is_active, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+                """,
+                (lid, name, area_type, desc, lat, lon, now_iso, now_iso),
+            )
 
     def _adapt_sql(self, sql: str) -> str:
         if not self.is_postgres:
@@ -399,7 +544,8 @@ class Database:
             with self._psycopg.connect(self.database_url, row_factory=self._dict_row) as conn:
                 yield conn
         else:
-            assert self._sqlite_conn is not None
+            if self._sqlite_conn is None:
+                raise RuntimeError("SQLite connection is not initialized.")
             with self._lock:
                 yield self._sqlite_conn
 
@@ -426,8 +572,24 @@ class Database:
             cur.execute(adapted, tuple(params))
             return [dict(r) for r in cur.fetchall()]
 
+    def check_connection(self) -> None:
+        if self.is_postgres:
+            try:
+                self.fetchone("SELECT 1 AS ready")
+            except self._psycopg.Error as exc:
+                raise DatabaseUnavailable("PostgreSQL connection failed.") from exc
+        else:
+            try:
+                self.fetchone("SELECT 1 AS ready")
+            except sqlite3.Error as exc:
+                raise DatabaseUnavailable("SQLite connection failed.") from exc
+
     def close(self) -> None:
         if self._sqlite_conn is not None:
             with self._lock:
                 self._sqlite_conn.close()
                 self._sqlite_conn = None
+
+
+class DatabaseUnavailable(RuntimeError):
+    """Raised when the configured database cannot answer a health check."""

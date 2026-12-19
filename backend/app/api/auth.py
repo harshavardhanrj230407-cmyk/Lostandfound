@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from app.api.dependencies import (
@@ -17,6 +18,7 @@ from app.schemas.models import (
     LoginRequest,
     PhoneOTPRequest,
     PhoneOTPVerifyRequest,
+    ResendVerificationEmailRequest,
     SignupRequest,
     TOTPVerifyRequest,
     VerifyEmailRequest,
@@ -26,7 +28,9 @@ from app.services.auth_service import AuthError, AuthService
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 
-def _set_auth_cookies(response: Response, request: Request, access_token: str, refresh_token: str, csrf_token: str) -> None:
+def _set_auth_cookies(
+    response: Response, request: Request, access_token: str, refresh_token: str, csrf_token: str
+) -> None:
     cfg = get_container(request).settings
     response.set_cookie(
         key="findit_access",
@@ -120,6 +124,29 @@ def verify_email(payload: VerifyEmailRequest, request: Request) -> dict:
 
 
 @router.post(
+    "/verify-email/resend",
+    dependencies=[Depends(enforce_rate_limit("auth.verify_email_resend", 5, 900))],
+)
+def resend_email_verification(payload: ResendVerificationEmailRequest, request: Request) -> dict:
+    svc = AuthService(get_container(request))
+    try:
+        return svc.resend_email_verification(
+            email=payload.email,
+            ip_address=get_client_ip(request),
+            user_agent=request.headers.get("User-Agent"),
+        )
+    except AuthError as exc:
+        headers = (
+            {"Retry-After": str(exc.extra["retry_after_seconds"])}
+            if exc.extra.get("retry_after_seconds")
+            else {}
+        )
+        raise HTTPException(
+            status_code=exc.status_code, detail=exc.message, headers=headers
+        ) from exc
+
+
+@router.post(
     "/login",
     dependencies=[Depends(enforce_rate_limit("auth.login", 15, 60))],
 )
@@ -139,7 +166,9 @@ def login(payload: LoginRequest, request: Request, response: Response) -> dict:
             headers["Retry-After"] = str(exc.extra["retry_after_seconds"])
         if exc.extra.get("mfa_required"):
             headers["X-MFA-Required"] = "true"
-        raise HTTPException(status_code=exc.status_code, detail=exc.message, headers=headers) from exc
+        raise HTTPException(
+            status_code=exc.status_code, detail=exc.message, headers=headers
+        ) from exc
 
     _set_auth_cookies(
         response,
@@ -150,7 +179,7 @@ def login(payload: LoginRequest, request: Request, response: Response) -> dict:
     )
     return {
         "access_token": result["access_token"],
-        "token_type": "bearer",
+        "token_type": "bearer",  # nosec B105 - OAuth bearer token type, not a credential.
         "csrf_token": result["csrf_token"],
         "user": result["user"],
         "requires_mfa_enrollment": result["requires_mfa_enrollment"],
@@ -159,7 +188,10 @@ def login(payload: LoginRequest, request: Request, response: Response) -> dict:
 
 @router.post(
     "/refresh",
-    dependencies=[Depends(enforce_rate_limit("auth.refresh", 30, 60)), Depends(require_cookie_csrf_only)],
+    dependencies=[
+        Depends(enforce_rate_limit("auth.refresh", 30, 60)),
+        Depends(require_cookie_csrf_only),
+    ],
 )
 def refresh_tokens(request: Request, response: Response) -> dict:
     svc = AuthService(get_container(request))
@@ -183,7 +215,7 @@ def refresh_tokens(request: Request, response: Response) -> dict:
     )
     return {
         "access_token": result["access_token"],
-        "token_type": "bearer",
+        "token_type": "bearer",  # nosec B105 - OAuth bearer token type, not a credential.
         "csrf_token": result["csrf_token"],
         "user": result["user"],
     }
@@ -191,22 +223,32 @@ def refresh_tokens(request: Request, response: Response) -> dict:
 
 @router.post(
     "/logout",
-    dependencies=[Depends(enforce_rate_limit("auth.logout", 30, 60)), Depends(require_cookie_csrf_only)],
+    dependencies=[
+        Depends(enforce_rate_limit("auth.logout", 30, 60)),
+        Depends(require_cookie_csrf_only),
+    ],
 )
 def logout(request: Request, response: Response) -> dict[str, bool]:
     container = get_container(request)
     uid = None
+    jti = None
+    expires_at = None
     access = request.cookies.get("findit_access")
     if access:
         try:
-            uid = container.jwt.decode_access_token(access).user_id
-        except Exception:
+            claims = container.jwt.decode_access_token(access)
+            uid = claims.user_id
+            jti = claims.jti
+            expires_at = claims.exp
+        except jwt.InvalidTokenError:
             uid = None
     svc = AuthService(container)
     svc.logout(
         raw_refresh_token=request.cookies.get("findit_refresh"),
         user_id=uid,
         ip_address=get_client_ip(request),
+        access_token_jti=jti,
+        access_token_exp=expires_at,
     )
     _clear_auth_cookies(response)
     return {"logged_out": True}
@@ -234,7 +276,12 @@ def setup_mfa(request: Request, actor: Actor = Depends(require_csrf)) -> dict:
 
 
 @router.post("/mfa/enable", dependencies=[Depends(enforce_rate_limit("auth.mfa", 10, 60))])
-def enable_mfa(payload: TOTPVerifyRequest, request: Request, response: Response, actor: Actor = Depends(require_csrf)) -> dict:
+def enable_mfa(
+    payload: TOTPVerifyRequest,
+    request: Request,
+    response: Response,
+    actor: Actor = Depends(require_csrf),
+) -> dict:
     svc = AuthService(get_container(request))
     try:
         res = svc.enable_mfa(actor.user_id, payload.code, get_client_ip(request))
@@ -254,7 +301,9 @@ def enable_mfa(payload: TOTPVerifyRequest, request: Request, response: Response,
 
 
 @router.post("/mfa/disable", dependencies=[Depends(enforce_rate_limit("auth.mfa", 10, 60))])
-def disable_mfa(payload: TOTPVerifyRequest, request: Request, actor: Actor = Depends(require_csrf)) -> dict:
+def disable_mfa(
+    payload: TOTPVerifyRequest, request: Request, actor: Actor = Depends(require_csrf)
+) -> dict:
     svc = AuthService(get_container(request))
     try:
         return svc.disable_mfa(actor.user_id, payload.code, get_client_ip(request))
@@ -262,14 +311,32 @@ def disable_mfa(payload: TOTPVerifyRequest, request: Request, actor: Actor = Dep
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
-@router.post("/phone/request-otp", dependencies=[Depends(enforce_rate_limit("auth.phone_otp", 5, 300))])
-def request_phone_otp(payload: PhoneOTPRequest, request: Request, actor: Actor = Depends(require_csrf)) -> dict:
+@router.post(
+    "/phone/request-otp", dependencies=[Depends(enforce_rate_limit("auth.phone_otp", 5, 300))]
+)
+def request_phone_otp(
+    payload: PhoneOTPRequest, request: Request, actor: Actor = Depends(require_csrf)
+) -> dict:
     svc = AuthService(get_container(request))
-    return svc.request_phone_otp(actor.user_id, payload.phone)
+    try:
+        return svc.request_phone_otp(actor.user_id, payload.phone)
+    except AuthError as exc:
+        headers = (
+            {"Retry-After": str(exc.extra["retry_after_seconds"])}
+            if exc.extra.get("retry_after_seconds")
+            else {}
+        )
+        raise HTTPException(
+            status_code=exc.status_code, detail=exc.message, headers=headers
+        ) from exc
 
 
-@router.post("/phone/verify-otp", dependencies=[Depends(enforce_rate_limit("auth.phone_otp", 10, 300))])
-def verify_phone_otp(payload: PhoneOTPVerifyRequest, request: Request, actor: Actor = Depends(require_csrf)) -> dict:
+@router.post(
+    "/phone/verify-otp", dependencies=[Depends(enforce_rate_limit("auth.phone_otp", 10, 300))]
+)
+def verify_phone_otp(
+    payload: PhoneOTPVerifyRequest, request: Request, actor: Actor = Depends(require_csrf)
+) -> dict:
     svc = AuthService(get_container(request))
     try:
         return svc.verify_phone_otp(actor.user_id, payload.otp_code)

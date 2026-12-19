@@ -57,7 +57,9 @@ def update_profile(
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
-@router.get("/profile/export", dependencies=[Depends(enforce_rate_limit("profile.export", 5, 3600))])
+@router.get(
+    "/profile/export", dependencies=[Depends(enforce_rate_limit("profile.export", 5, 3600))]
+)
 def export_my_data(request: Request, actor: Actor = Depends(get_current_user)) -> dict:
     svc = AdminRetentionService(get_container(request))
     try:
@@ -75,14 +77,18 @@ def delete_my_account(request: Request, actor: Actor = Depends(require_csrf)) ->
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
-@router.post("/flags", status_code=201, dependencies=[Depends(enforce_rate_limit("flags.create", 15, 3600))])
+@router.post(
+    "/flags", status_code=201, dependencies=[Depends(enforce_rate_limit("flags.create", 15, 3600))]
+)
 def create_flag(
     payload: FlagCreateRequest,
     request: Request,
     actor: Actor = Depends(require_csrf),
 ) -> dict:
     svc = AdminRetentionService(get_container(request))
-    return svc.create_user_flag(actor.user_id, payload.target_type, payload.target_id, payload.reason)
+    return svc.create_user_flag(
+        actor.user_id, payload.target_type, payload.target_id, payload.reason
+    )
 
 
 # ------------------------------------------------------------------
@@ -96,7 +102,10 @@ def moderation_queue(
     return AdminRetentionService(get_container(request)).get_moderation_queue()
 
 
-@router.post("/admin/flags/{flag_id}/resolve", dependencies=[Depends(enforce_rate_limit("admin.flag", 60, 60))])
+@router.post(
+    "/admin/flags/{flag_id}/resolve",
+    dependencies=[Depends(enforce_rate_limit("admin.flag", 60, 60))],
+)
 def resolve_flag(
     flag_id: str,
     payload: AdminFlagResolveRequest,
@@ -105,12 +114,17 @@ def resolve_flag(
 ) -> dict:
     svc = AdminRetentionService(get_container(request))
     try:
-        return svc.resolve_flag(flag_id, actor.user_id, actor.role, payload.status, payload.resolution_note)
+        return svc.resolve_flag(
+            flag_id, actor.user_id, actor.role, payload.status, payload.resolution_note
+        )
     except AdminError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
-@router.post("/admin/users/{user_id}/status", dependencies=[Depends(enforce_rate_limit("admin.user", 30, 60))])
+@router.post(
+    "/admin/users/{user_id}/status",
+    dependencies=[Depends(enforce_rate_limit("admin.user", 30, 60))],
+)
 def set_user_status(
     user_id: str,
     payload: AdminUserActionRequest,
@@ -119,12 +133,16 @@ def set_user_status(
 ) -> dict:
     svc = AdminRetentionService(get_container(request))
     try:
-        return svc.set_user_status(user_id, payload.status, payload.reason, actor.user_id, get_client_ip(request))
+        return svc.set_user_status(
+            user_id, payload.status, payload.reason, actor.user_id, get_client_ip(request)
+        )
     except AdminError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
-@router.post("/admin/reports/merge", dependencies=[Depends(enforce_rate_limit("admin.merge", 30, 60))])
+@router.post(
+    "/admin/reports/merge", dependencies=[Depends(enforce_rate_limit("admin.merge", 30, 60))]
+)
 def merge_duplicates(
     payload: AdminMergeReportsRequest,
     request: Request,
@@ -144,7 +162,10 @@ def merge_duplicates(
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
-@router.post("/admin/matches/{match_id}/override", dependencies=[Depends(enforce_rate_limit("admin.match", 30, 60))])
+@router.post(
+    "/admin/matches/{match_id}/override",
+    dependencies=[Depends(enforce_rate_limit("admin.match", 30, 60))],
+)
 def override_match(
     match_id: str,
     payload: AdminMatchOverrideRequest,
@@ -153,7 +174,9 @@ def override_match(
 ) -> dict:
     svc = AdminRetentionService(get_container(request))
     try:
-        return svc.override_match(match_id, payload.action, payload.reason, actor.user_id, get_client_ip(request))
+        return svc.override_match(
+            match_id, payload.action, payload.reason, actor.user_id, get_client_ip(request)
+        )
     except AdminError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
@@ -167,7 +190,9 @@ def get_audit_logs(
     return AdminRetentionService(get_container(request)).get_audit_logs(limit=limit)
 
 
-@router.get("/admin/analytics", dependencies=[Depends(enforce_rate_limit("admin.analytics", 60, 60))])
+@router.get(
+    "/admin/analytics", dependencies=[Depends(enforce_rate_limit("admin.analytics", 60, 60))]
+)
 def get_analytics(
     request: Request,
     actor: Actor = Depends(require_roles("admin")),
@@ -175,7 +200,9 @@ def get_analytics(
     return AdminRetentionService(get_container(request)).get_analytics()
 
 
-@router.post("/admin/retention/purge", dependencies=[Depends(enforce_rate_limit("admin.purge", 10, 3600))])
+@router.post(
+    "/admin/retention/purge", dependencies=[Depends(enforce_rate_limit("admin.purge", 10, 3600))]
+)
 def purge_retention(
     request: Request,
     actor: Actor = Depends(require_roles("admin")),

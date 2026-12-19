@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from app.core.captcha import CaptchaVerifier
 from app.core.config import Settings, get_settings
 from app.core.crypto import CryptoService, LocalEnvelopeKMS
+from app.core.email import EmailSender
+from app.core.llm_assist import LlmAssistAdapter
 from app.core.moderation import MalwareScanner
 from app.core.security import (
     CSRFService,
@@ -15,6 +17,7 @@ from app.core.security import (
     SlidingWindowRateLimiter,
     TOTPService,
 )
+from app.core.sms import SmsSender
 from app.core.storage import PrivateMediaStorage
 from app.db.database import Database
 from app.services.audit import AuditService
@@ -32,6 +35,9 @@ class AppContainer:
     csrf: CSRFService
     rate_limiter: SlidingWindowRateLimiter
     captcha: CaptchaVerifier
+    email: EmailSender
+    sms: SmsSender
+    llm_assist: LlmAssistAdapter
     malware_scanner: MalwareScanner
     storage: PrivateMediaStorage
     audit: AuditService
@@ -61,6 +67,22 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         csrf=CSRFService(secret=cfg.csrf_secret),
         rate_limiter=SlidingWindowRateLimiter(redis_url=cfg.redis_url),
         captcha=CaptchaVerifier(provider=cfg.captcha_provider, secret=cfg.captcha_secret),
+        email=EmailSender(
+            provider=cfg.email_provider,
+            sender=cfg.email_from,
+            smtp_host=cfg.smtp_host,
+            smtp_port=cfg.smtp_port,
+            smtp_username=cfg.smtp_username,
+            smtp_password=cfg.smtp_password,
+            smtp_starttls=cfg.smtp_starttls,
+        ),
+        sms=SmsSender(
+            provider=cfg.sms_provider,
+            sender_id=cfg.sms_sender_id,
+            webhook_url=cfg.sms_webhook_url,
+            api_key=cfg.sms_api_key,
+        ),
+        llm_assist=LlmAssistAdapter(provider=cfg.llm_provider),
         malware_scanner=MalwareScanner(
             host=cfg.clamav_host,
             port=cfg.clamav_port,
@@ -74,6 +96,8 @@ def build_container(settings: Settings | None = None) -> AppContainer:
             s3_bucket=cfg.s3_bucket,
             s3_endpoint_url=cfg.s3_endpoint_url,
             s3_region=cfg.s3_region,
+            s3_access_key_id=cfg.s3_access_key_id,
+            s3_secret_access_key=cfg.s3_secret_access_key,
         ),
         audit=AuditService(db=db),
         embeddings=EmbeddingService(backend=cfg.embedding_backend),

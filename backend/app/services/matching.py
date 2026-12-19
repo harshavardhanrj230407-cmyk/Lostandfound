@@ -24,7 +24,7 @@ import json
 import math
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from app.core.container import AppContainer
@@ -45,7 +45,7 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 def _parse_dt(iso_str: str) -> datetime:
     dt = datetime.fromisoformat(iso_str)
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt
 
 
@@ -119,19 +119,40 @@ class MatchingEngine:
         emb_sim = cosine_similarity(lost_text_vec, found_text_vec)
 
         lost_lexical = " ".join(
-            p for p in [lost.get("title"), lost.get("description"), lost.get("brand"), lost.get("color"), lost.get("distinguishing_marks")] if p
+            p
+            for p in [
+                lost.get("title"),
+                lost.get("description"),
+                lost.get("brand"),
+                lost.get("color"),
+                lost.get("distinguishing_marks"),
+            ]
+            if p
         )
         found_lexical = " ".join(
-            p for p in [found.get("description"), found.get("brand"), found.get("color"), found.get("distinguishing_marks")] if p
+            p
+            for p in [
+                found.get("description"),
+                found.get("brand"),
+                found.get("color"),
+                found.get("distinguishing_marks"),
+            ]
+            if p
         )
         lex_sim = _token_jaccard(lost_lexical, found_lexical)
         score_text = min(1.0, 0.65 * emb_sim + 0.35 * lex_sim)
 
         # 3. Image similarity (only active when both sides have images)
         lost_img_vec = json.loads(lost["image_embedding"]) if lost.get("image_embedding") else None
-        found_img_vec = json.loads(found["image_embedding"]) if found.get("image_embedding") else None
+        found_img_vec = (
+            json.loads(found["image_embedding"]) if found.get("image_embedding") else None
+        )
         has_both_images = bool(lost_img_vec and found_img_vec)
-        score_image = cosine_similarity(lost_img_vec, found_img_vec) if has_both_images else 0.0
+        score_image = (
+            cosine_similarity(lost_img_vec, found_img_vec)
+            if has_both_images and lost_img_vec is not None and found_img_vec is not None
+            else 0.0
+        )
 
         # 4. Location score (smooth distance decay inside search radius)
         score_location = max(0.0, 1.0 - (distance_km / max(radius_km, 0.5)) ** 0.85)
@@ -144,7 +165,9 @@ class MatchingEngine:
         attr_scores: list[float] = []
         brand_match = _attr_value_match(lost.get("brand"), found.get("brand"))
         color_match = _attr_value_match(lost.get("color"), found.get("color"))
-        marks_match = _attr_value_match(lost.get("distinguishing_marks"), found.get("distinguishing_marks"))
+        marks_match = _attr_value_match(
+            lost.get("distinguishing_marks"), found.get("distinguishing_marks")
+        )
         for m in (brand_match, color_match, marks_match):
             if m is not None:
                 attr_scores.append(m)
@@ -160,7 +183,9 @@ class MatchingEngine:
                 + cfg.weight_attributes * score_attributes
             )
         else:
-            active_weight = cfg.weight_text + cfg.weight_location + cfg.weight_time + cfg.weight_attributes
+            active_weight = (
+                cfg.weight_text + cfg.weight_location + cfg.weight_time + cfg.weight_attributes
+            )
             total = (
                 cfg.weight_text * score_text
                 + cfg.weight_location * score_location
@@ -180,9 +205,9 @@ class MatchingEngine:
         if delta_hours <= 48:
             reasons.append(f"time window (+{delta_hours:.0f}h)")
         if score_text >= 0.55:
-            reasons.append(f"description similarity ({int(round(score_text * 100))}%)")
+            reasons.append(f"description similarity ({round(score_text * 100)}%)")
         if has_both_images and score_image >= 0.65:
-            reasons.append(f"visual photo similarity ({int(round(score_image * 100))}%)")
+            reasons.append(f"visual photo similarity ({round(score_image * 100)}%)")
 
         return MatchScoreBreakdown(
             score_total=round(min(1.0, total), 4),
@@ -214,8 +239,8 @@ class MatchingEngine:
                 """,
                 (lost["category"], *active_statuses),
             )
-            for found in candidates:
-                if self._evaluate_and_persist(lost, found):
+            for found_report in candidates:
+                if self._evaluate_and_persist(lost, found_report):
                     created_or_updated += 1
         elif report_type == "found":
             found = self._c.db.fetchone(
@@ -262,7 +287,12 @@ class MatchingEngine:
         )
         if existing:
             # Never overwrite manual admin rejection/confirmation or already-verified matches
-            if existing["status"] in {"verified", "manual_confirmed", "manual_rejected", "rejected"}:
+            if existing["status"] in {
+                "verified",
+                "manual_confirmed",
+                "manual_rejected",
+                "rejected",
+            }:
                 return False
             self._c.db.execute(
                 """
@@ -329,7 +359,7 @@ class MatchingEngine:
             title="Potential match detected",
             body=(
                 f"A found {lost['category']} near {found['approx_area_name']} matched your report "
-                f"({int(round(breakdown.score_total * 100))}% confidence). Start ownership verification to proceed."
+                f"({round(breakdown.score_total * 100)}% confidence). Start ownership verification to proceed."
             ),
             link_path=f"/matches?matchId={match_id}",
         )
@@ -339,7 +369,7 @@ class MatchingEngine:
             title="Possible owner matched",
             body=(
                 f"A lost {found['category']} report matched your found item "
-                f"({int(round(breakdown.score_total * 100))}% confidence). No contact details are shared until verified."
+                f"({round(breakdown.score_total * 100)}% confidence). No contact details are shared until verified."
             ),
             link_path=f"/matches?matchId={match_id}",
         )
@@ -380,7 +410,9 @@ class MatchingEngine:
                     "lost_report_id": r["lost_report_id"],
                     "found_report_id": r["found_report_id"],
                     "category": r["category"],
-                    "lost_title": r["lost_title"] if role_in_match == "owner" else f"Lost {r['category']} near {r['lost_area']}",
+                    "lost_title": r["lost_title"]
+                    if role_in_match == "owner"
+                    else f"Lost {r['category']} near {r['lost_area']}",
                     "found_summary": r["found_summary"],
                     "held_at_type": r["held_at_type"],
                     "score_total": float(r["score_total"]),
@@ -392,7 +424,9 @@ class MatchingEngine:
                         "attributes": float(r["score_attributes"]),
                     },
                     "distance_km": float(r["distance_km"]),
-                    "explanation": json.loads(r["explanation"]) if isinstance(r["explanation"], str) else r["explanation"],
+                    "explanation": json.loads(r["explanation"])
+                    if isinstance(r["explanation"], str)
+                    else r["explanation"],
                     "status": r["status"],
                     "created_at": r["created_at"],
                 }

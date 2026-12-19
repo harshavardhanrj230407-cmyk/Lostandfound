@@ -16,7 +16,7 @@ deployment controls must be configured by the operator.
 | A06 Vulnerable and Outdated Components | Dependency lower bounds in `backend/requirements.txt` and `frontend/package.json`; CI runs `pip-audit` and `npm audit`. Review advisories before release. |
 | A07 Identification and Authentication Failures | Argon2id, email verification, TOTP, lockout, refresh rotation/reuse detection, HttpOnly cookies and MFA role checks in `backend/app/services/auth_service.py` and `backend/app/core/security.py`. |
 | A08 Software and Data Integrity Failures | Hash-linked audit events in `backend/app/services/audit.py`; image MIME/magic-byte checks and malware scanning in `backend/app/core/images.py` and `backend/app/core/moderation.py`; CI secret scanning. |
-| A09 Security Logging and Monitoring Failures | Append-only admin audit logs, request IDs, moderation queue and flags. Operators still need centralized alerting, retention and access review. |
+| A09 Security Logging and Monitoring Failures | Hash-linked append-only audit logs, request-ID middleware with body/IP/UA redaction, readiness checks, moderation queue and flags. Operators still need centralized alerting, retention and access review. |
 | A10 Server-Side Request Forgery | CAPTCHA adapter uses fixed provider endpoints and bounded timeouts in `backend/app/core/captcha.py`; S3 endpoints are configuration-controlled. Restrict outbound access and reject arbitrary fetch URLs. |
 
 ### Upload and privacy controls
@@ -45,8 +45,24 @@ notes, exact handover location and ownership proof are not returned publicly.
   required malware scanning, Redis-backed rate limiting and private object
   storage in production. Configure Uvicorn's trusted proxy list narrowly;
   client-supplied forwarding headers are not used directly for rate limits.
-- `FINDIT_LLM_PROVIDER=none` is supported. If enabled, send minimized non-PII
-  facts only and review provider retention terms.
+- `FINDIT_LLM_PROVIDER` must remain `none` by default. An explicit redaction layer
+  (`backend/app/core/llm_assist.py`) strips private proof values, emails, phone
+  numbers, government IDs, and alphanumeric codes before any external processing,
+  and external LLM calls are blocked until a reviewed provider is enabled.
+- Phone OTP delivery uses the configurable SMS adapter (`backend/app/core/sms.py`)
+  with `FINDIT_SMS_PROVIDER=mock|dev` blocked in production, 10-minute expiry,
+  5-attempt limits, and 60-second resend cooldowns.
+- Campus moderation (`FINDIT_REQUIRE_ADMIN_APPROVAL=true` by default) holds all
+  new lost and found reports in `pending_review` until approved by an admin.
+  Declined claims record a reason and return items to `open` (`Approved/Published`).
+- Production object storage should use a maintained S3-compatible service (such as
+  AWS S3, Cloudflare R2, Backblaze B2, SeaweedFS, or Garage). MinIO community
+  repositories were archived in 2026 and should not be recommended for production.
+  Local development continues to use private disk storage (`FINDIT_STORAGE_BACKEND=local`).
+- Audit entries omit IP addresses, user agents, and free-form metadata; a
+  limited allow-list of numeric/boolean counters is retained. Internal actor
+  and resource identifiers remain in the audit table for traceability and
+  should be treated as pseudonymous personal data with restricted access.
 - If `.dev_runtime_keys.json` may have been exposed, rotate related signing
   and encryption keys, invalidate refresh-token families, and re-encrypt data
   with a new key version.

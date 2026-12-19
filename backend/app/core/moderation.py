@@ -62,7 +62,9 @@ class MalwareScanner:
         lower_head = payload[:2048].lower()
         for pat in DANGEROUS_PAYLOAD_PATTERNS:
             if pat.lower() in lower_head:
-                raise MalwareDetectedError("Potentially malicious executable or script content rejected.")
+                raise MalwareDetectedError(
+                    "Potentially malicious executable or script content rejected."
+                )
 
         if not self._host:
             return MalwareScanResult(status="clean", detail="signature-check")
@@ -85,7 +87,9 @@ class MalwareScanner:
         except OSError as exc:
             if self._required:
                 raise MalwareDetectedError("Mandatory ClamAV scanner is unavailable.") from exc
-            return MalwareScanResult(status="skipped_unavailable", detail="clamav-unreachable-fallback-clean")
+            return MalwareScanResult(
+                status="skipped_unavailable", detail="clamav-unreachable-fallback-clean"
+            )
 
         return MalwareScanResult(status="clean", detail="clamav")
 

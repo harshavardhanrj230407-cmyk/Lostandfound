@@ -5,3 +5,4 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY migrations/001_initial_schema.sql /docker-entrypoint-initdb.d/001_initial_schema.sql
+COPY migrations/002_campus_features.sql /docker-entrypoint-initdb.d/002_campus_features.sql

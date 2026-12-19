@@ -16,6 +16,13 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
+
+def pytest_sessionfinish(session, exitstatus) -> None:
+    from app.main import app
+
+    app.state.container.db.close()
+
+
 # Configure test mode before importing the application module (which creates
 # its ASGI app at import time) so collection never opens Redis or a dev DB.
 os.environ.setdefault("FINDIT_ENV", "test")
@@ -29,12 +36,12 @@ os.environ.setdefault("FINDIT_CLAMAV_REQUIRED", "false")
 os.environ.setdefault("FINDIT_EMBEDDING_BACKEND", "deterministic")
 os.environ.setdefault("FINDIT_LLM_PROVIDER", "none")
 
-from app.core.config import build_settings
-from app.main import create_app
-
 
 @pytest.fixture()
 def app_ctx(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from app.core.config import build_settings
+    from app.main import create_app
+
     db_file = tmp_path / "test_findit.db"
     upload_dir = tmp_path / "private_uploads"
     monkeypatch.setenv("FINDIT_ENV", "test")
@@ -45,6 +52,8 @@ def app_ctx(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("FINDIT_CAPTCHA_PROVIDER", "dev")
     monkeypatch.setenv("FINDIT_EMBEDDING_BACKEND", "deterministic")
     monkeypatch.setenv("FINDIT_EXPOSE_DEBUG_TOKENS", "true")
+    monkeypatch.setenv("FINDIT_REQUIRE_ADMIN_APPROVAL", "false")
+    monkeypatch.setenv("FINDIT_SMS_PROVIDER", "mock")
 
     settings = build_settings()
     app = create_app(settings)

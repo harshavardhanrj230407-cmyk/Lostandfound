@@ -46,7 +46,8 @@ npm run dev
 ```
 
 The API is at <http://localhost:8000>, docs at <http://localhost:8000/docs>,
-and frontend at <http://localhost:3000>. Development-only ephemeral keys are
+readiness at <http://localhost:8000/ready>, and frontend at <http://localhost:3000>.
+Development-only ephemeral keys are
 generated locally; never copy them to production or commit
 `backend/.dev_runtime_keys.json`. SQLite and uploaded files are local runtime
 state.
@@ -76,6 +77,9 @@ and beat, MinIO private object storage, ClamAV, the API, and frontend. ClamAV's
 first signature database download may take several minutes. Production use
 requires TLS termination, managed secrets, backups, and private networking;
 do not expose database, Redis, or MinIO administration ports.
+The pinned MinIO community repositories were archived in 2026; this Compose
+service is for local integration only. For production storage, use a maintained
+S3-compatible service such as AWS S3, Cloudflare R2, Backblaze B2, SeaweedFS, or Garage.
 
 ## Environment variables
 
@@ -90,10 +94,13 @@ See [`.env.example`](.env.example). Important values:
 | `FINDIT_PII_HMAC_KEY`, `FINDIT_MEDIA_SIGNING_SECRET`, `FINDIT_HANDOVER_PEPPER` | Blind indexes, signed media links, and handover-code hashing |
 | `FINDIT_REDIS_URL`, `FINDIT_CELERY_BROKER_URL` | Rate-limit and task infrastructure |
 | `FINDIT_STORAGE_BACKEND`, `FINDIT_S3_*` | Private local or S3-compatible media storage |
+| `FINDIT_EMAIL_PROVIDER`, `FINDIT_SMTP_*`, `FINDIT_EMAIL_FROM` | Local development stub or SMTP verification-code delivery (with resend endpoint) |
+| `FINDIT_SMS_PROVIDER`, `FINDIT_SMS_*` | Phone OTP adapter (`mock`/`dev` locally; `none`/`webhook` in production) |
+| `FINDIT_REQUIRE_ADMIN_APPROVAL` | Campus moderation workflow (`true` holds new reports in `pending_review`) |
 | `FINDIT_CAPTCHA_PROVIDER`, `FINDIT_CAPTCHA_SECRET` | Server-side CAPTCHA verification |
 | `FINDIT_CLAMAV_HOST`, `FINDIT_CLAMAV_REQUIRED` | Malware scanning behavior |
 | `FINDIT_MATCH_THRESHOLD`, `FINDIT_MATCH_RADIUS_KM`, `FINDIT_WEIGHT_*` | Matching decision configuration |
-| `FINDIT_LLM_PROVIDER` | `none` is fully supported and is the default |
+| `FINDIT_LLM_PROVIDER` | Must remain `none`; external LLM evaluation is disabled to avoid sending private claim text |
 | `FINDIT_RETENTION_DAYS` | Default data retention window |
 
 Production startup validates required cryptographic secrets and security flags.
@@ -108,11 +115,16 @@ does not trust arbitrary client-supplied `X-Forwarded-For` values.
 Push-Location backend
 python -m pytest -x -s -o faulthandler_timeout=10 tests/
 Pop-Location
+python -m ruff check backend
+python -m ruff format --check backend
+python -m mypy backend/app
+python -m pip_audit -r backend/requirements.txt
 
 Push-Location frontend
 npm run lint
 npx tsc --noEmit
 npm run build
+npm audit --audit-level=high
 Pop-Location
 ```
 
@@ -148,13 +160,29 @@ the backend; hiding a frontend control is not an access-control mechanism.
 - Deploy Celery worker and beat for scheduled rematching and retention. Report
   create/edit triggers matching in-process; configure persistent broker/result
   backend values for scheduled and asynchronous jobs.
-- Production email/SMS delivery adapters and a production CAPTCHA widget must
-  be connected to the selected providers. Until configured, email verification
-  codes are not delivered to users in production.
+- Production email uses the SMTP adapter; set host, sender, and credentials as
+  required. Email delivery failure is surfaced, but signup creates the account
+  before attempting delivery, so an operator must handle retry/resend until a
+  user-facing resend flow is added. Phone OTP delivery is not integrated.
+- `/health` is a liveness endpoint; `/ready` checks database availability.
+  Request logs include a validated request ID, method, path, status, and
+  duration, but exclude request bodies, IP addresses, and user-agent values.
 - The frontend provides secure forms and JSON results; replace development
   CAPTCHA text inputs with the provider's browser widget and add production
   email/SMS delivery UX.
 - Configure and verify PostgreSQL migrations, object-store bucket policy,
   reverse-proxy TLS, monitoring, backups and incident response before launch.
-- This workspace was not a Git repository and had no Git remote; commit/push
-  and PR creation could not be completed here.
+- Docker, PostgreSQL/PostGIS/pgvector, Redis/Celery and browser end-to-end
+  flows have not been verified in this environment. See `PROGRESS.md`.
+
+## Production checklist
+
+- Set production cryptographic keys through a secret manager; set ephemeral
+  secrets off, secure cookies on, a real CAPTCHA provider, SMTP, private S3,
+  ClamAV-required mode, PostgreSQL and shared Redis.
+- Apply and verify PostgreSQL extensions/migrations, TLS, backups and restore
+  drills, least-privilege DB/object-store permissions, trusted proxy settings,
+  monitoring and alerting.
+- Run backend/frontend quality gates and security scans; review dependency
+  advisories and privacy/legal obligations before launch.
+- Configure branch protection and review the pull request before deployment.

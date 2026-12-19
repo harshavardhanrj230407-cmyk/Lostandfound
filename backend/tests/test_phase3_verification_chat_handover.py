@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from tests.conftest import register_and_login
 
@@ -11,7 +11,7 @@ def _create_matched_pair(client):
     owner = register_and_login(client, "owner.v@example.com", phone="+919811111111")
     finder = register_and_login(client, "finder.v@example.com", phone="+919822222222")
     attacker = register_and_login(client, "attacker.v@example.com", phone="+919833333333")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     l_resp = client.post(
         "/api/v1/reports/lost",
@@ -59,13 +59,15 @@ def _create_matched_pair(client):
         },
     )
     assert f_resp.status_code == 201
-    match_id = client.get("/api/v1/matches/mine", headers=owner["headers"]).json()["matches"][0]["match_id"]
+    match_id = client.get("/api/v1/matches/mine", headers=owner["headers"]).json()["matches"][0][
+        "match_id"
+    ]
     return owner, finder, attacker, lost_id, f_resp.json()["id"], match_id
 
 
 def test_verification_3_attempt_lockout_and_idor(app_ctx):
     _, client, container = app_ctx
-    owner, finder, attacker, _, _, match_id = _create_matched_pair(client)
+    owner, _finder, attacker, _, _, match_id = _create_matched_pair(client)
 
     # Attacker cannot claim someone else's match (IDOR)
     bad_start = client.post(
@@ -88,25 +90,41 @@ def test_verification_3_attempt_lockout_and_idor(app_ctx):
     assert "Mountain sunset" not in str(cdata)
 
     claim_id = cdata["claim_id"]
-    wrong_answers = [{"question_id": q["question_id"], "answer": "completely wrong guess xyz"} for q in cdata["questions"]]
+    wrong_answers = [
+        {"question_id": q["question_id"], "answer": "completely wrong guess xyz"}
+        for q in cdata["questions"]
+    ]
 
     # 3 wrong attempts trigger 24h lockout + moderation flag
     for attempt_idx in (1, 2, 3):
-        r = client.post(f"/api/v1/claims/{claim_id}/verify", headers=owner["headers"], json={"answers": wrong_answers})
+        r = client.post(
+            f"/api/v1/claims/{claim_id}/verify",
+            headers=owner["headers"],
+            json={"answers": wrong_answers},
+        )
         assert r.status_code == 200
         assert r.json()["passed"] is False
-        assert r.json()["attempt_count" if "attempt_count" in r.json() else "attempt_number"] == attempt_idx
+        assert (
+            r.json()["attempt_count" if "attempt_count" in r.json() else "attempt_number"]
+            == attempt_idx
+        )
 
     # 4th attempt is locked out (423 Locked)
-    r4 = client.post(f"/api/v1/claims/{claim_id}/verify", headers=owner["headers"], json={"answers": wrong_answers})
+    r4 = client.post(
+        f"/api/v1/claims/{claim_id}/verify",
+        headers=owner["headers"],
+        json={"answers": wrong_answers},
+    )
     assert r4.status_code == 423
-    flags = container.db.fetchall("SELECT * FROM flags WHERE target_type = 'claim' AND target_id = ?", (claim_id,))
+    flags = container.db.fetchall(
+        "SELECT * FROM flags WHERE target_type = 'claim' AND target_id = ?", (claim_id,)
+    )
     assert len(flags) == 1
 
 
 def test_full_verification_encrypted_chat_opt_in_handover_and_rating(app_ctx):
     _, client, container = app_ctx
-    owner, finder, attacker, lost_id, found_id, match_id = _create_matched_pair(client)
+    owner, finder, attacker, _lost_id, _found_id, match_id = _create_matched_pair(client)
 
     start = client.post(
         "/api/v1/claims/start",
@@ -123,20 +141,28 @@ def test_full_verification_encrypted_chat_opt_in_handover_and_rating(app_ctx):
         "q_fact_1": "Blue metro sticker tucked inside the clear protective case",
     }
     answers = [
-        {"question_id": q["question_id"], "answer": answer_lookup.get(q["question_id"], "Apple Black")}
+        {
+            "question_id": q["question_id"],
+            "answer": answer_lookup.get(q["question_id"], "Apple Black"),
+        }
         for q in start["questions"]
     ]
-    ver = client.post(f"/api/v1/claims/{claim_id}/verify", headers=owner["headers"], json={"answers": answers})
+    ver = client.post(
+        f"/api/v1/claims/{claim_id}/verify", headers=owner["headers"], json={"answers": answers}
+    )
     assert ver.status_code == 200
     assert ver.json()["passed"] is True
     assert ver.json()["status"] == "passed_awaiting_finder"
 
     # Owner cannot confirm on behalf of finder
-    assert client.post(
-        f"/api/v1/claims/{claim_id}/finder-confirm",
-        headers=owner["headers"],
-        json={"confirm": True},
-    ).status_code == 403
+    assert (
+        client.post(
+            f"/api/v1/claims/{claim_id}/finder-confirm",
+            headers=owner["headers"],
+            json={"confirm": True},
+        ).status_code
+        == 403
+    )
 
     # Finder confirms -> verified & private encrypted chat opens
     conf = client.post(
@@ -150,11 +176,14 @@ def test_full_verification_encrypted_chat_opt_in_handover_and_rating(app_ctx):
 
     # Attacker cannot read or send messages to chat thread (IDOR)
     assert client.get(f"/api/v1/chats/{thread_id}", headers=attacker["headers"]).status_code == 403
-    assert client.post(
-        f"/api/v1/chats/{thread_id}/messages",
-        headers=attacker["headers"],
-        json={"message": "Hey give it to me"},
-    ).status_code == 403
+    assert (
+        client.post(
+            f"/api/v1/chats/{thread_id}/messages",
+            headers=attacker["headers"],
+            json={"message": "Hey give it to me"},
+        ).status_code
+        == 403
+    )
 
     # Send encrypted message & verify ciphertext at rest in DB
     msg_resp = client.post(
@@ -163,17 +192,25 @@ def test_full_verification_encrypted_chat_opt_in_handover_and_rating(app_ctx):
         json={"message": "Can we meet at Indiranagar Metro Security Desk at 5 PM?"},
     )
     assert msg_resp.status_code == 201
-    raw_msg = container.db.fetchone("SELECT ciphertext FROM chat_messages WHERE id = ?", (msg_resp.json()["id"],))
+    raw_msg = container.db.fetchone(
+        "SELECT ciphertext FROM chat_messages WHERE id = ?", (msg_resp.json()["id"],)
+    )
     assert b"Indiranagar" not in bytes(raw_msg["ciphertext"])
 
     # Contact info is NOT shared when only one side opts in
-    client.post(f"/api/v1/chats/{thread_id}/contact-opt-in", headers=owner["headers"], json={"opt_in": True})
+    client.post(
+        f"/api/v1/chats/{thread_id}/contact-opt-in", headers=owner["headers"], json={"opt_in": True}
+    )
     thread_half = client.get(f"/api/v1/chats/{thread_id}", headers=owner["headers"]).json()
     assert thread_half["contact_shared"] is False
     assert thread_half["counterpart_contact"] is None
 
     # Contact info IS shared once BOTH opt in
-    client.post(f"/api/v1/chats/{thread_id}/contact-opt-in", headers=finder["headers"], json={"opt_in": True})
+    client.post(
+        f"/api/v1/chats/{thread_id}/contact-opt-in",
+        headers=finder["headers"],
+        json={"opt_in": True},
+    )
     thread_both = client.get(f"/api/v1/chats/{thread_id}", headers=owner["headers"]).json()
     assert thread_both["contact_shared"] is True
     assert thread_both["counterpart_contact"]["email"] == "finder.v@example.com"
@@ -201,7 +238,7 @@ def test_full_verification_encrypted_chat_opt_in_handover_and_rating(app_ctx):
     )
     assert bad_hc.status_code == 400
 
-    expired_at = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+    expired_at = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
     container.db.execute(
         "UPDATE handover_codes SET expires_at = ? WHERE claim_id = ?",
         (expired_at, claim_id),

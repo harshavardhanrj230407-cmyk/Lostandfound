@@ -19,13 +19,14 @@ import threading
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
 import pyotp
+import redis
 from argon2 import PasswordHasher as Argon2Hasher
-from argon2.exceptions import VerifyMismatchError
+from argon2.exceptions import InvalidHashError, VerificationError
 
 PASSWORD_UPPER_RE = re.compile(r"[A-Z]")
 PASSWORD_LOWER_RE = re.compile(r"[a-z]")
@@ -33,7 +34,7 @@ PASSWORD_DIGIT_RE = re.compile(r"[0-9]")
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def sha256_hex(value: str) -> str:
@@ -76,7 +77,7 @@ class PasswordService:
     def verify_password(self, password_hash: str, password: str) -> bool:
         try:
             return bool(self._hasher.verify(password_hash, password))
-        except (VerifyMismatchError, Exception):
+        except (InvalidHashError, VerificationError):
             return False
 
     def needs_rehash(self, password_hash: str) -> bool:
@@ -170,7 +171,7 @@ class CSRFService:
     def issue_token(self, session_binding: str = "anon") -> str:
         nonce = secrets.token_urlsafe(24)
         ts = str(int(time.time()))
-        msg = f"{nonce}.{ts}.{session_binding}".encode("utf-8")
+        msg = f"{nonce}.{ts}.{session_binding}".encode()
         sig = hmac.new(self._secret, msg, hashlib.sha256).hexdigest()
         return f"{nonce}.{ts}.{sig}"
 
@@ -196,12 +197,12 @@ class CSRFService:
         now = int(time.time())
         if ts > now + 60 or (now - ts) > max_age_seconds:
             return False
-        msg = f"{nonce}.{ts_str}.{session_binding}".encode("utf-8")
+        msg = f"{nonce}.{ts_str}.{session_binding}".encode()
         expected = hmac.new(self._secret, msg, hashlib.sha256).hexdigest()
         if hmac.compare_digest(sig, expected):
             return True
         # Also allow verification against 'anon' binding issued prior to login
-        fallback_msg = f"{nonce}.{ts_str}.anon".encode("utf-8")
+        fallback_msg = f"{nonce}.{ts_str}.anon".encode()
         fallback_expected = hmac.new(self._secret, fallback_msg, hashlib.sha256).hexdigest()
         return hmac.compare_digest(sig, fallback_expected)
 
@@ -220,16 +221,11 @@ class SlidingWindowRateLimiter:
     def __init__(self, redis_url: str | None = None) -> None:
         self._lock = threading.Lock()
         self._buckets: dict[str, deque[float]] = defaultdict(deque)
-        self._redis = None
+        self._redis: redis.Redis | None = None
         if redis_url:
-            try:
-                import redis  # type: ignore
-
-                client = redis.Redis.from_url(redis_url, decode_responses=True)
-                client.ping()
-                self._redis = client
-            except Exception:
-                self._redis = None
+            client = redis.Redis.from_url(redis_url, decode_responses=True)
+            client.ping()
+            self._redis = client
 
     def check(self, key: str, limit: int, window_seconds: int) -> RateLimitResult:
         now = time.time()
@@ -243,7 +239,11 @@ class SlidingWindowRateLimiter:
                 _, count = pipe.execute()
                 if int(count) >= limit:
                     oldest = self._redis.zrange(rkey, 0, 0, withscores=True)
-                    retry_after = max(1, int(window_seconds - (now - oldest[0][1]))) if oldest else window_seconds
+                    retry_after = (
+                        max(1, int(window_seconds - (now - float(oldest[0][1]))))
+                        if oldest
+                        else window_seconds
+                    )
                     return RateLimitResult(False, limit, 0, retry_after)
                 member = f"{now}:{secrets.token_hex(4)}"
                 pipe = self._redis.pipeline()
@@ -251,8 +251,8 @@ class SlidingWindowRateLimiter:
                 pipe.expire(rkey, window_seconds + 5)
                 pipe.execute()
                 return RateLimitResult(True, limit, max(0, limit - int(count) - 1), 0)
-            except Exception:
-                pass
+            except redis.RedisError as exc:
+                raise RuntimeError("Configured Redis rate limiter is unavailable.") from exc
 
         with self._lock:
             q = self._buckets[key]

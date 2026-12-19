@@ -6,8 +6,8 @@ import hashlib
 import json
 import threading
 import uuid
-from datetime import datetime, timezone
-from typing import Any
+from datetime import UTC, datetime
+from typing import Any, ClassVar
 
 from app.db.database import Database
 
@@ -16,6 +16,19 @@ class AuditService:
     """Writes hash-chained append-only records to `audit_logs`."""
 
     GENESIS_HASH = "0" * 64
+    SAFE_METADATA_KEYS: ClassVar[set[str]] = {
+        "attempts",
+        "attempt_number",
+        "matches_processed",
+        "mfa_verified",
+        "passed",
+        "purged_access_tokens",
+        "purged_chats",
+        "purged_found_reports",
+        "purged_lost_reports",
+        "question_count",
+        "locked",
+    }
 
     def __init__(self, db: Database) -> None:
         self._db = db
@@ -33,8 +46,13 @@ class AuditService:
         metadata: dict[str, Any] | None = None,
     ) -> str:
         entry_id = str(uuid.uuid4())
-        created_at = datetime.now(timezone.utc).isoformat()
-        safe_meta = json.dumps(metadata or {}, separators=(",", ":"), sort_keys=True, default=str)
+        created_at = datetime.now(UTC).isoformat()
+        safe_metadata = {
+            key: value
+            for key, value in (metadata or {}).items()
+            if key in self.SAFE_METADATA_KEYS and isinstance(value, (bool, int))
+        }
+        safe_meta = json.dumps(safe_metadata, separators=(",", ":"), sort_keys=True)
 
         with self._lock:
             prev_row = self._db.fetchone(
@@ -72,8 +90,8 @@ class AuditService:
                     action,
                     resource_type,
                     resource_id,
-                    ip_address,
-                    (user_agent or "")[:250] or None,
+                    None,
+                    None,
                     safe_meta,
                     prev_hash,
                     entry_hash,
@@ -101,7 +119,9 @@ class AuditService:
                     row["action"],
                     row["resource_type"],
                     row["resource_id"],
-                    row["metadata_json"] if isinstance(row["metadata_json"], str) else json.dumps(row["metadata_json"], separators=(",", ":"), sort_keys=True),
+                    row["metadata_json"]
+                    if isinstance(row["metadata_json"], str)
+                    else json.dumps(row["metadata_json"], separators=(",", ":"), sort_keys=True),
                     str(row["created_at"]),
                 ]
             )

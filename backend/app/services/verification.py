@@ -6,8 +6,8 @@ Security guarantees:
 - Claimants are limited to 3 verification attempts per claim, followed by a 24h
   lockout and automatic moderation flag.
 - Claimants who fail verification cannot see any additional found-item details.
-- Optional LLM-assisted semantic comparison receives strictly minimized text
-  (only the single question prompt, expected concept, and claimant answer — zero PII).
+- Answer evaluation stays in-process; private proof and claimant answers are
+  never sent to an external LLM.
 """
 
 from __future__ import annotations
@@ -23,11 +23,14 @@ from app.core.captcha import CaptchaVerificationError
 from app.core.container import AppContainer
 from app.core.security import utcnow
 from app.schemas.models import ClaimAnswerItem
+from app.services.campus_service import CampusService, status_label
 from app.services.embeddings import cosine_similarity, normalize_tokens
 
 
 class VerificationError(Exception):
-    def __init__(self, message: str, status_code: int = 400, extra: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self, message: str, status_code: int = 400, extra: dict[str, Any] | None = None
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.status_code = status_code
@@ -58,14 +61,21 @@ class VerificationService:
         if not match:
             raise VerificationError("Match not found.", status_code=404)
 
-        lost = self._c.db.fetchone("SELECT * FROM lost_reports WHERE id = ?", (match["lost_report_id"],))
-        found = self._c.db.fetchone("SELECT * FROM found_reports WHERE id = ?", (match["found_report_id"],))
+        lost = self._c.db.fetchone(
+            "SELECT * FROM lost_reports WHERE id = ?", (match["lost_report_id"],)
+        )
+        found = self._c.db.fetchone(
+            "SELECT * FROM found_reports WHERE id = ?", (match["found_report_id"],)
+        )
         if not lost or not found:
             raise VerificationError("Linked reports not found.", status_code=404)
 
         # Object-level ownership: only the owner of the lost report in this match can claim it
         if lost["user_id"] != claimant_user_id:
-            raise VerificationError("Forbidden: you can only verify ownership for your own lost report match.", status_code=403)
+            raise VerificationError(
+                "Forbidden: you can only verify ownership for your own lost report match.",
+                status_code=403,
+            )
 
         # Anti-abuse check: detect one account claiming many distinct items in 24h
         day_ago = (utcnow() - timedelta(hours=24)).isoformat()
@@ -104,7 +114,9 @@ class VerificationService:
             return self._public_claim_view(existing, q_data)
 
         # Decrypt owner's private proof & finder's inspection notes to generate 3-5 questions
-        proof_row = self._c.db.fetchone("SELECT * FROM private_proofs WHERE lost_report_id = ?", (lost["id"],))
+        proof_row = self._c.db.fetchone(
+            "SELECT * FROM private_proofs WHERE lost_report_id = ?", (lost["id"],)
+        )
         proof_dict: dict[str, Any] = {}
         if proof_row:
             proof_dict = self._c.crypto.decrypt_envelope_json(
@@ -156,9 +168,37 @@ class VerificationService:
                 now_iso,
             ),
         )
-        self._c.db.execute("UPDATE matches SET status = 'claiming', updated_at = ? WHERE id = ?", (now_iso, match_id))
-        self._c.db.execute("UPDATE lost_reports SET status = 'verification_pending', updated_at = ? WHERE id = ?", (now_iso, lost["id"]))
-        self._c.db.execute("UPDATE found_reports SET status = 'verification_pending', updated_at = ? WHERE id = ?", (now_iso, found["id"]))
+        self._c.db.execute(
+            "UPDATE matches SET status = 'claiming', updated_at = ? WHERE id = ?",
+            (now_iso, match_id),
+        )
+        self._c.db.execute(
+            "UPDATE lost_reports SET status = 'verification_pending', updated_at = ? WHERE id = ?",
+            (now_iso, lost["id"]),
+        )
+        self._c.db.execute(
+            "UPDATE found_reports SET status = 'verification_pending', updated_at = ? WHERE id = ?",
+            (now_iso, found["id"]),
+        )
+        campus = CampusService(self._c)
+        campus.record_status_history(
+            "lost",
+            lost["id"],
+            lost["status"],
+            "verification_pending",
+            claimant_user_id,
+            "user",
+            "Claim submitted; ownership verification started.",
+        )
+        campus.record_status_history(
+            "found",
+            found["id"],
+            found["status"],
+            "verification_pending",
+            claimant_user_id,
+            "user",
+            "Claim submitted; ownership verification started.",
+        )
 
         self._c.audit.log(
             action="claim.start",
@@ -170,7 +210,8 @@ class VerificationService:
             metadata={"match_id": match_id, "question_count": len(questions)},
         )
         claim_row = self._c.db.fetchone("SELECT * FROM claims WHERE id = ?", (claim_id,))
-        assert claim_row is not None
+        if claim_row is None:
+            raise VerificationError("Claim not found.", status_code=404)
         return self._public_claim_view(claim_row, questions)
 
     def _generate_questions(
@@ -218,9 +259,19 @@ class VerificationService:
                     "mode": "semantic",
                 }
             )
-        if proof.get("scratches") or lost.get("distinguishing_marks") or found.get("distinguishing_marks"):
+        if (
+            proof.get("scratches")
+            or lost.get("distinguishing_marks")
+            or found.get("distinguishing_marks")
+        ):
             expected_marks = " ".join(
-                p for p in [proof.get("scratches"), lost.get("distinguishing_marks"), found.get("distinguishing_marks")] if p
+                p
+                for p in [
+                    proof.get("scratches"),
+                    lost.get("distinguishing_marks"),
+                    found.get("distinguishing_marks"),
+                ]
+                if p
             )
             questions.append(
                 {
@@ -235,8 +286,8 @@ class VerificationService:
                 break
             questions.append(
                 {
-                    "question_id": f"q_fact_{idx+1}",
-                    "prompt": f"Confirm private identifying detail #{idx+1} (sticker, hidden pocket, charm, or case detail).",
+                    "question_id": f"q_fact_{idx + 1}",
+                    "prompt": f"Confirm private identifying detail #{idx + 1} (sticker, hidden pocket, charm, or case detail).",
                     "expected": f"{fact} {inspection_notes}".strip(),
                     "mode": "semantic",
                 }
@@ -257,7 +308,10 @@ class VerificationService:
                 {
                     "question_id": "q_brand_color",
                     "prompt": "Confirm the exact brand, model/size, and color of your item.",
-                    "expected": " ".join(p for p in [lost.get("brand"), lost.get("size"), lost.get("color")] if p) or lost["title"],
+                    "expected": " ".join(
+                        p for p in [lost.get("brand"), lost.get("size"), lost.get("color")] if p
+                    )
+                    or lost["title"],
                     "mode": "semantic",
                 }
             )
@@ -288,7 +342,10 @@ class VerificationService:
         claim = self._c.db.fetchone("SELECT * FROM claims WHERE id = ?", (claim_id,))
         if not claim:
             raise VerificationError("Claim not found.", status_code=404)
-        if actor_user_id not in {claim["claimant_id"], claim["finder_id"]} and actor_role not in {"moderator", "admin"}:
+        if actor_user_id not in {claim["claimant_id"], claim["finder_id"]} and actor_role not in {
+            "moderator",
+            "admin",
+        }:
             raise VerificationError("Forbidden: not a party to this claim.", status_code=403)
 
         q_data = self._c.crypto.decrypt_envelope_json(
@@ -300,7 +357,12 @@ class VerificationService:
             aad=f"claims:questions:{claim['id']}:{claim['claimant_id']}",
         )
         view = self._public_claim_view(claim, q_data)
-        if actor_user_id == claim["finder_id"] and claim["status"] in {"passed_awaiting_finder", "verified", "handover_scheduled", "returned_closed"}:
+        if actor_user_id == claim["finder_id"] and claim["status"] in {
+            "passed_awaiting_finder",
+            "verified",
+            "handover_scheduled",
+            "returned_closed",
+        }:
             # Show finder only the sanitized verification result + latest submitted answers to inspect against item
             last_attempt = self._c.db.fetchone(
                 "SELECT * FROM verification_attempts WHERE claim_id = ? ORDER BY attempt_number DESC LIMIT 1",
@@ -317,7 +379,9 @@ class VerificationService:
                 view["verification_summary"] = last_attempt["evaluation_summary"]
         return view
 
-    def _public_claim_view(self, claim: dict[str, Any], questions: list[dict[str, Any]]) -> dict[str, Any]:
+    def _public_claim_view(
+        self, claim: dict[str, Any], questions: list[dict[str, Any]]
+    ) -> dict[str, Any]:
         max_attempts = self._c.settings.verification_max_attempts
         return {
             "claim_id": claim["id"],
@@ -329,7 +393,9 @@ class VerificationService:
             "attempts_remaining": max(0, max_attempts - int(claim["attempt_count"])),
             "locked_until": claim["locked_until"],
             # NEVER return expected answers here
-            "questions": [{"question_id": q["question_id"], "prompt": q["prompt"]} for q in questions],
+            "questions": [
+                {"question_id": q["question_id"], "prompt": q["prompt"]} for q in questions
+            ],
         }
 
     def _score_single_answer(self, q: dict[str, Any], answer: str) -> float:
@@ -357,37 +423,11 @@ class VerificationService:
             self._c.embeddings.embed_text(expected),
             self._c.embeddings.embed_text(ans),
         )
-        heuristic_score = min(1.0, 0.35 * emb_sim + 0.35 * max(overlap, recall_on_ans) + 0.30 * seq_ratio)
+        heuristic_score = min(
+            1.0, 0.35 * emb_sim + 0.35 * max(overlap, recall_on_ans) + 0.30 * seq_ratio
+        )
 
-        # Optional LLM-assisted semantic comparison ONLY for borderline cases (zero PII sent)
-        if (
-            self._c.settings.llm_provider == "gemini"
-            and self._c.settings.gemini_api_key
-            and 0.35 <= heuristic_score <= 0.72
-        ):
-            llm_score = self._llm_semantic_check(q["prompt"], expected, ans)
-            if llm_score is not None:
-                return max(heuristic_score, 0.5 * heuristic_score + 0.5 * llm_score)
         return heuristic_score
-
-    def _llm_semantic_check(self, prompt: str, expected: str, answer: str) -> float | None:
-        """Minimal-data LLM semantic match check (no PII, no IDs, no user info)."""
-        try:
-            from google import genai  # type: ignore
-
-            client = genai.Client(api_key=self._c.settings.gemini_api_key)
-            resp = client.models.generate_content(
-                model="gemini-2.5-flash",
-                contents=(
-                    "Rate semantic agreement between Reference and ClaimantAnswer for the Question "
-                    "on a scale from 0.0 to 1.0. Reply ONLY with a single decimal number.\n"
-                    f"Question: {prompt}\nReference: {expected}\nClaimantAnswer: {answer}"
-                ),
-            )
-            val = float((resp.text or "").strip().split()[0])
-            return max(0.0, min(1.0, val))
-        except Exception:
-            return None
 
     def submit_verification_answers(
         self,
@@ -400,11 +440,20 @@ class VerificationService:
         if not claim:
             raise VerificationError("Claim not found.", status_code=404)
         if claim["claimant_id"] != claimant_user_id:
-            raise VerificationError("Forbidden: only the claimant can submit verification answers.", status_code=403)
+            raise VerificationError(
+                "Forbidden: only the claimant can submit verification answers.", status_code=403
+            )
         self._check_lockout(claim)
 
-        if claim["status"] in {"passed_awaiting_finder", "verified", "handover_scheduled", "returned_closed"}:
-            raise VerificationError("Ownership verification has already passed for this claim.", status_code=400)
+        if claim["status"] in {
+            "passed_awaiting_finder",
+            "verified",
+            "handover_scheduled",
+            "returned_closed",
+        }:
+            raise VerificationError(
+                "Ownership verification has already passed for this claim.", status_code=400
+            )
 
         questions = self._c.crypto.decrypt_envelope_json(
             claim["questions_ciphertext"],
@@ -461,8 +510,17 @@ class VerificationService:
         locked_until_iso = None
         new_status = claim["status"]
         if passed:
-            new_status = "passed_awaiting_finder"
+            new_status = (
+                "passed_awaiting_admin"
+                if self._c.settings.require_admin_approval
+                else "passed_awaiting_finder"
+            )
             # Notify finder to confirm match before chat opens
+            notif_body = (
+                f"An owner passed ownership verification ({summary}). Awaiting admin review."
+                if self._c.settings.require_admin_approval
+                else f"An owner passed ownership verification ({summary}). Review and confirm to open private chat."
+            )
             self._c.db.execute(
                 """
                 INSERT INTO notifications (id, user_id, kind, title, body, link_path, created_at)
@@ -471,7 +529,7 @@ class VerificationService:
                 (
                     str(uuid.uuid4()),
                     claim["finder_id"],
-                    f"An owner passed ownership verification ({summary}). Review and confirm to open private chat.",
+                    notif_body,
                     f"/verification/{claim_id}",
                     now_iso,
                 ),
@@ -517,6 +575,7 @@ class VerificationService:
             "attempt_number": attempt_num,
             "passed": passed,
             "status": new_status,
+            "status_label": status_label(new_status),
             "summary": summary,
             "attempts_remaining": max(0, self._c.settings.verification_max_attempts - attempt_num),
             "locked_until": locked_until_iso,
@@ -534,7 +593,9 @@ class VerificationService:
         if not claim:
             raise VerificationError("Claim not found.", status_code=404)
         if claim["finder_id"] != finder_user_id:
-            raise VerificationError("Forbidden: only the finder can confirm or dispute this claim.", status_code=403)
+            raise VerificationError(
+                "Forbidden: only the finder can confirm or dispute this claim.", status_code=403
+            )
         if claim["status"] != "passed_awaiting_finder":
             raise VerificationError("Claim is not awaiting finder confirmation.", status_code=400)
 
@@ -544,9 +605,18 @@ class VerificationService:
                 "UPDATE claims SET status = 'verified', finder_confirmed_at = ?, updated_at = ? WHERE id = ?",
                 (now_iso, now_iso, claim_id),
             )
-            self._c.db.execute("UPDATE matches SET status = 'verified', updated_at = ? WHERE id = ?", (now_iso, claim["match_id"]))
-            self._c.db.execute("UPDATE lost_reports SET status = 'verified', updated_at = ? WHERE id = ?", (now_iso, claim["lost_report_id"]))
-            self._c.db.execute("UPDATE found_reports SET status = 'verified', updated_at = ? WHERE id = ?", (now_iso, claim["found_report_id"]))
+            self._c.db.execute(
+                "UPDATE matches SET status = 'verified', updated_at = ? WHERE id = ?",
+                (now_iso, claim["match_id"]),
+            )
+            self._c.db.execute(
+                "UPDATE lost_reports SET status = 'verified', updated_at = ? WHERE id = ?",
+                (now_iso, claim["lost_report_id"]),
+            )
+            self._c.db.execute(
+                "UPDATE found_reports SET status = 'verified', updated_at = ? WHERE id = ?",
+                (now_iso, claim["found_report_id"]),
+            )
 
             thread_id = str(uuid.uuid4())
             self._c.db.execute(
@@ -581,15 +651,30 @@ class VerificationService:
             return {"claim_id": claim_id, "status": "verified", "thread_id": thread_id}
 
         # Finder disputes -> flag for moderation
-        self._c.db.execute("UPDATE claims SET status = 'disputed', updated_at = ? WHERE id = ?", (now_iso, claim_id))
-        self._c.db.execute("UPDATE lost_reports SET status = 'disputed', updated_at = ? WHERE id = ?", (now_iso, claim["lost_report_id"]))
-        self._c.db.execute("UPDATE found_reports SET status = 'disputed', updated_at = ? WHERE id = ?", (now_iso, claim["found_report_id"]))
+        self._c.db.execute(
+            "UPDATE claims SET status = 'disputed', updated_at = ? WHERE id = ?",
+            (now_iso, claim_id),
+        )
+        self._c.db.execute(
+            "UPDATE lost_reports SET status = 'disputed', updated_at = ? WHERE id = ?",
+            (now_iso, claim["lost_report_id"]),
+        )
+        self._c.db.execute(
+            "UPDATE found_reports SET status = 'disputed', updated_at = ? WHERE id = ?",
+            (now_iso, claim["found_report_id"]),
+        )
         self._c.db.execute(
             """
             INSERT INTO flags (id, target_type, target_id, reporter_id, reason, severity, status, created_at)
             VALUES (?, 'claim', ?, ?, ?, 'high', 'open', ?)
             """,
-            (str(uuid.uuid4()), claim_id, finder_user_id, note or "Finder rejected claim after verification.", now_iso),
+            (
+                str(uuid.uuid4()),
+                claim_id,
+                finder_user_id,
+                note or "Finder rejected claim after verification.",
+                now_iso,
+            ),
         )
         self._c.audit.log(
             action="claim.finder.dispute",

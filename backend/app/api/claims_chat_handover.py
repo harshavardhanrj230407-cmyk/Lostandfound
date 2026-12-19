@@ -42,10 +42,18 @@ def start_claim(
 ) -> dict:
     svc = VerificationService(get_container(request))
     try:
-        return svc.start_claim(payload.match_id, actor.user_id, payload.captcha_token, get_client_ip(request))
+        return svc.start_claim(
+            payload.match_id, actor.user_id, payload.captcha_token, get_client_ip(request)
+        )
     except VerificationError as exc:
-        headers = {"Retry-After": str(exc.extra["retry_after_seconds"])} if exc.extra.get("retry_after_seconds") else {}
-        raise HTTPException(status_code=exc.status_code, detail=exc.message, headers=headers) from exc
+        headers = (
+            {"Retry-After": str(exc.extra["retry_after_seconds"])}
+            if exc.extra.get("retry_after_seconds")
+            else {}
+        )
+        raise HTTPException(
+            status_code=exc.status_code, detail=exc.message, headers=headers
+        ) from exc
 
 
 @router.get("/claims/{claim_id}", dependencies=[Depends(enforce_rate_limit("claims.get", 60, 60))])
@@ -66,13 +74,24 @@ def submit_verification(
 ) -> dict:
     svc = VerificationService(get_container(request))
     try:
-        return svc.submit_verification_answers(claim_id, actor.user_id, payload.answers, get_client_ip(request))
+        return svc.submit_verification_answers(
+            claim_id, actor.user_id, payload.answers, get_client_ip(request)
+        )
     except VerificationError as exc:
-        headers = {"Retry-After": str(exc.extra["retry_after_seconds"])} if exc.extra.get("retry_after_seconds") else {}
-        raise HTTPException(status_code=exc.status_code, detail=exc.message, headers=headers) from exc
+        headers = (
+            {"Retry-After": str(exc.extra["retry_after_seconds"])}
+            if exc.extra.get("retry_after_seconds")
+            else {}
+        )
+        raise HTTPException(
+            status_code=exc.status_code, detail=exc.message, headers=headers
+        ) from exc
 
 
-@router.post("/claims/{claim_id}/finder-confirm", dependencies=[Depends(enforce_rate_limit("claims.finder_confirm", 20, 3600))])
+@router.post(
+    "/claims/{claim_id}/finder-confirm",
+    dependencies=[Depends(enforce_rate_limit("claims.finder_confirm", 20, 3600))],
+)
 def finder_confirm(
     claim_id: str,
     payload: FinderConfirmRequest,
@@ -81,7 +100,9 @@ def finder_confirm(
 ) -> dict:
     svc = VerificationService(get_container(request))
     try:
-        return svc.finder_confirm(claim_id, actor.user_id, payload.confirm, payload.note, get_client_ip(request))
+        return svc.finder_confirm(
+            claim_id, actor.user_id, payload.confirm, payload.note, get_client_ip(request)
+        )
     except VerificationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
@@ -93,7 +114,9 @@ def list_my_chats(request: Request, actor: Actor = Depends(get_current_user)) ->
 
 
 @router.get("/chats/{thread_id}", dependencies=[Depends(enforce_rate_limit("chats.read", 120, 60))])
-def get_chat_thread(thread_id: str, request: Request, actor: Actor = Depends(get_current_user)) -> dict:
+def get_chat_thread(
+    thread_id: str, request: Request, actor: Actor = Depends(get_current_user)
+) -> dict:
     svc = ChatHandoverService(get_container(request))
     try:
         return svc.get_thread_messages(thread_id, actor.user_id, actor.role)
@@ -115,7 +138,10 @@ def send_chat_message(
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
-@router.post("/chats/{thread_id}/contact-opt-in", dependencies=[Depends(enforce_rate_limit("chats.optin", 20, 300))])
+@router.post(
+    "/chats/{thread_id}/contact-opt-in",
+    dependencies=[Depends(enforce_rate_limit("chats.optin", 20, 300))],
+)
 def toggle_contact_opt_in(
     thread_id: str,
     payload: ContactOptInRequest,
@@ -129,12 +155,17 @@ def toggle_contact_opt_in(
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
-@router.get("/handovers/safe-spots", dependencies=[Depends(enforce_rate_limit("handovers.spots", 60, 60))])
+@router.get(
+    "/handovers/safe-spots", dependencies=[Depends(enforce_rate_limit("handovers.spots", 60, 60))]
+)
 def get_safe_spots() -> dict:
     return {"recommended_spots": RECOMMENDED_SAFE_SPOTS, "safety_tips": SAFETY_TIPS}
 
 
-@router.post("/claims/{claim_id}/handover/generate", dependencies=[Depends(enforce_rate_limit("handover.gen", 10, 3600))])
+@router.post(
+    "/claims/{claim_id}/handover/generate",
+    dependencies=[Depends(enforce_rate_limit("handover.gen", 10, 3600))],
+)
 def generate_handover_code(
     claim_id: str,
     payload: HandoverGenerateRequest,
@@ -143,12 +174,17 @@ def generate_handover_code(
 ) -> dict:
     svc = ChatHandoverService(get_container(request))
     try:
-        return svc.generate_handover_code(claim_id, actor.user_id, payload.recommended_spot, get_client_ip(request))
+        return svc.generate_handover_code(
+            claim_id, actor.user_id, payload.recommended_spot, get_client_ip(request)
+        )
     except ChatHandoverError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
-@router.post("/claims/{claim_id}/handover/confirm", dependencies=[Depends(enforce_rate_limit("handover.confirm", 10, 300))])
+@router.post(
+    "/claims/{claim_id}/handover/confirm",
+    dependencies=[Depends(enforce_rate_limit("handover.confirm", 10, 300))],
+)
 def confirm_handover_return(
     claim_id: str,
     payload: HandoverConfirmRequest,
@@ -157,12 +193,18 @@ def confirm_handover_return(
 ) -> dict:
     svc = ChatHandoverService(get_container(request))
     try:
-        return svc.confirm_handover_return(claim_id, actor.user_id, payload.code, get_client_ip(request))
+        return svc.confirm_handover_return(
+            claim_id, actor.user_id, payload.code, get_client_ip(request)
+        )
     except ChatHandoverError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
-@router.post("/claims/{claim_id}/rating", status_code=201, dependencies=[Depends(enforce_rate_limit("claims.rate", 10, 3600))])
+@router.post(
+    "/claims/{claim_id}/rating",
+    status_code=201,
+    dependencies=[Depends(enforce_rate_limit("claims.rate", 10, 3600))],
+)
 def rate_handover(
     claim_id: str,
     payload: RatingCreateRequest,
