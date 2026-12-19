@@ -547,8 +547,11 @@ class ReportService:
             clauses.append("found_at >= ?")
             params.append(date_from.strip())
         if date_to:
+            end_val = date_to.strip()
+            if len(end_val) == 10:
+                end_val = f"{end_val}T23:59:59.999999+00:00"
             clauses.append("found_at <= ?")
-            params.append(date_to.strip())
+            params.append(end_val)
         params.append(limit)
         where_sql = " AND ".join(clauses)
         rows = self._c.db.fetchall(
@@ -611,8 +614,11 @@ class ReportService:
             clauses.append("lost_at >= ?")
             params.append(date_from.strip())
         if date_to:
+            end_val = date_to.strip()
+            if len(end_val) == 10:
+                end_val = f"{end_val}T23:59:59.999999+00:00"
             clauses.append("lost_at <= ?")
-            params.append(date_to.strip())
+            params.append(end_val)
         params.append(limit)
         where_sql = " AND ".join(clauses)
         rows = self._c.db.fetchall(
