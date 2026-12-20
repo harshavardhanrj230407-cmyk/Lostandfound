@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Browser, Cookie, expect, Page, test } from "@playwright/test";
+import { applySharedRoleSession } from "./auth_cache";
 
 const SCREENSHOT_DIR = path.resolve(__dirname, "../../docs/screenshots");
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -83,22 +84,14 @@ async function getCsrfHeader(page: Page): Promise<string> {
   return csrf.value;
 }
 
-const roleCookieCache: Record<string, Cookie[]> = {};
-
 async function applyRoleSession(page: Page, browser: Browser, role: "student" | "staff" | "admin") {
-  if (!roleCookieCache[role]) {
-    const ctx = await browser.newContext();
-    const p = await ctx.newPage();
-    if (role === "admin") {
+  await applySharedRoleSession(page, browser, API_BASE, role, async (p, r) => {
+    if (r === "admin") {
       await loginAs(p, "admin@example.test", DEMO_PASSWORD, generateTotp(DEMO_ADMIN_TOTP_SECRET));
     } else {
-      await loginAs(p, `${role}@example.test`, DEMO_PASSWORD);
+      await loginAs(p, `${r}@example.test`, DEMO_PASSWORD);
     }
-    roleCookieCache[role] = await ctx.cookies(API_BASE);
-    await ctx.close();
-  }
-  await page.context().clearCookies();
-  await page.context().addCookies(roleCookieCache[role]);
+  });
 }
 
 async function applyFreshOwnerSession(page: Page, email: string) {

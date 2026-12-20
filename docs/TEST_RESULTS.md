@@ -1,9 +1,10 @@
 # FindIt Test Results (T1–T10)
 
-All **Pass** results below were executed and verified on **2026-12-19** against the real backend and frontend on branch `feature/final-verification`.
+All **Pass** results below were executed and verified on **2026-12-20** against the real backend and frontend on branch `feature/final-gaps`.
 
-- **Backend pytest**: `python -m pytest -x -q tests/ --cov=app --cov-report=term-missing` — **41 passed in 10.36s**, **88% coverage** (3,455 statements, 421 missed).
-- **Playwright E2E**: `FINDIT_E2E_CHROME=1 npx playwright test --reporter=list` (signed Google Chrome locally; bundled Chromium in CI) — **10 passed** (5 `desktop` 1280×800 + 5 `mobile` 375×812).
+- **Backend pytest**: `python -m pytest -x -q tests/ --cov=app --cov-report=term-missing` — **54 passed in 13.61s**, **87% coverage** (4,065 statements, 520 missed).
+- **Synthetic matching eval (`python backend/scripts/eval_matching.py`)**: **120** pairs (60 positive, 30 hard negative, 30 easy negative) → TP `60`, FP `0` (`hard_fp: 0`), TN `60`, FN `0`, precision `1.0`, recall `1.0`, F1 `1.0`, false-match rate `0.0`.
+- **Playwright E2E (`findit.spec.ts` baseline + `public_platform_and_a11y.spec.ts`)**: `FINDIT_E2E_CHROME=1 npx playwright test --reporter=list` — **10 passed** (T1–T10) + **4 passed** (`public_platform_and_a11y.spec.ts`: WCAG 2A/2AA axe-core audit with 0 serious/critical issues on `/`, `/venues`, `/safety`, `/privacy`, `/terms`, plus 6-step Jayanagar black wallet demo on desktop & 375px mobile).
 
 | ID | Scenario | Status | Exact Test Name / Command | Date |
 | --- | --- | --- | --- | --- |
