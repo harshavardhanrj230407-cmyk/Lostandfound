@@ -8,6 +8,7 @@ import { apiRequest, UserSummary } from "@/lib/api";
 
 const NAV_LINKS = [
   { href: "/search", label: "Search" },
+  { href: "/venues", label: "Venues" },
   { href: "/dashboard", label: "Dashboard" },
   { href: "/report-lost", label: "Report Lost" },
   { href: "/report-found", label: "Report Found" },
@@ -199,8 +200,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <footer className="border-t border-slate-200 bg-white px-4 py-5 text-center text-xs text-slate-600">
         <p>
-          FindIt Campus Lost &amp; Found · K. S. Institute of Technology, Bengaluru · Keep proof
-          private and hand over items at a campus security desk.
+          FindIt Lost &amp; Found · Launching in Bengaluru, Karnataka, India · Keep proof private
+          and hand over items at a verified venue or safe public meeting point.
         </p>
         <p className="mt-1.5 flex items-center justify-center gap-4">
           <Link href="/privacy" className="font-semibold text-emerald-700 hover:underline">

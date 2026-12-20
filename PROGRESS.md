@@ -58,4 +58,13 @@
 - **Section 6 (Operations)**: Added `backend/scripts/bootstrap_admin.py` (no default passwords, fresh 160-bit TOTP), `backend/scripts/backup_postgres.sh`, and `backend/scripts/restore_test_postgres.sh`. Documented free-tier uptime/monitoring options.
 - **Section 7 (Deployment files)**: Added `render.yaml`, `docker-compose.prod.yml`, `deploy/Caddyfile`, and manual `.github/workflows/deploy.yml` (`workflow_dispatch` deploy/rollback, runs gates first, never auto-deploys).
 - **Section 8 (Staging runbook & smoke test)**: Added `docs/DEPLOYMENT.md`, `docs/DEPLOY_STAGING.md`, and `backend/scripts/smoke_test_staging.py`.
-- **Section 9–10 (Gates, PR & manual steps)**: Updated `README.md` and `docs/SECURITY.md`; running full backend/frontend verification gates before committing and pushing.
+- **Section 9–10 (Gates, PR & manual steps)**: Updated `README.md` and `docs/SECURITY.md`; merged into `main` at `2455e8d`.
+
+## Phase 1: Public City-Level Platform — Bengaluru (`feature/phase1-public-platform`, 2026-12-20)
+
+- **Migration & Schema (`db/migrations/003_public_platform.sql` + `_down.sql`, `backend/app/db/database.py`, `db/Dockerfile`)**: Added `regions` (Bengaluru default), `localities` (10 seeded Bengaluru localities), `venues`, `venue_staff`, `venue_verification_history`, `venue_inventory`, expanded `users.role` to include `'venue'`, and added idempotent `country`/`state`/`city`/`locality_id`/`landmark`/`venue_id` columns on `lost_reports`/`found_reports`.
+- **Geo & Nearby Search (`backend/app/core/geo.py`, `backend/app/services/venue_service.py`, `backend/app/api/venues.py`)**: Implemented Haversine distance, privacy-preserving coordinate fuzzing (~1.1 km for non-venue reports, exact pins only for verified venues), and `GET /api/v1/search/nearby`.
+- **Venue Verification & RBAC**: Implemented venue registration with duplicate/impersonation flags (high-trust keywords, name similarity, domain/ref reuse), mandatory 3-item admin checklist before verifying, zero powers before verification, staff invite/remove, inventory tracking, and strict cross-venue IDOR protection.
+- **Frontend**: Installed `leaflet` + `@types/leaflet`; added `MapView.tsx` (OSM tiles, no tracking/paid key, graceful offline fallback), `/venues`, `/venues/[id]`, `/venue-dashboard`; updated `AppShell.tsx` to Bengaluru public platform wording and added `Venues` nav link.
+- **Docs**: Added `docs/PUBLIC_PLATFORM_MIGRATION.md` and `docs/VENUE_VERIFICATION.md`.
+- **Tests**: Added `backend/tests/test_phase1_public_platform.py`. **48 passed in 10.66s**, **87% coverage** (`geo.py` 100%, `venues.py` 88%).
