@@ -5,7 +5,7 @@ const steps = [
   {
     step: "01",
     title: "Report with Private Proof",
-    body: "Submit lost or found details with KSIT campus areas. Ownership proof is AES-256-GCM encrypted and never shown publicly.",
+    body: "Submit lost or found details with Bengaluru localities and landmarks. Ownership proof is AES-256-GCM encrypted and never shown publicly.",
   },
   {
     step: "02",
@@ -15,7 +15,7 @@ const steps = [
   {
     step: "03",
     title: "Verify & Safe Handover",
-    body: "Automated ownership questions plus admin approval prevent false claims. Handovers use a one-time 6-digit code at a campus security desk.",
+    body: "Automated ownership questions plus human review prevent false claims. Handovers use a one-time 6-digit code at a verified venue or safe public meeting point.",
   },
 ];
 
@@ -24,20 +24,21 @@ export default function LandingPage() {
     <div className="space-y-8">
       <section className="rounded-2xl border border-emerald-200/70 bg-gradient-to-br from-emerald-50 via-white to-slate-50 p-6 sm:p-10">
         <p className="mb-2 text-xs font-extrabold uppercase tracking-widest text-emerald-700">
-          K. S. Institute of Technology · Bengaluru
+          Public Lost &amp; Found · Launching in Bengaluru
         </p>
         <h1 className="max-w-3xl text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
-          Find lost campus items <span className="text-emerald-700">safely and privately.</span>
+          Find lost items across your city{" "}
+          <span className="text-emerald-700">safely and privately.</span>
         </h1>
         <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
-          FindIt protects students, staff, and finders with encrypted ownership proof, admin
-          moderation before publication, explainable match leads, and verified campus desk
-          handovers.
+          FindIt connects the public, finders, and verified venues (stations, malls, colleges,
+          offices, and events) with encrypted ownership proof, explainable match leads, and
+          one-time handover codes.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href="/search" className="btn-primary gap-2">
             <Search className="h-4 w-4" aria-hidden="true" />
-            Search campus items
+            Search items
           </Link>
           <Link href="/report-lost" className="btn-secondary gap-2">
             Report lost item
@@ -45,6 +46,9 @@ export default function LandingPage() {
           </Link>
           <Link href="/report-found" className="btn-secondary">
             Report found item
+          </Link>
+          <Link href="/venues" className="btn-secondary">
+            Verified Venues
           </Link>
         </div>
       </section>

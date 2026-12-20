@@ -47,22 +47,22 @@ admins can record `confirmed`, `dismissed`, or `wrong` via
 
 ## Synthetic evaluation results (2026-12-20)
 
-Run command: `python backend/scripts/eval_matching.py` (10 clearly synthetic
-Bengaluru lost/found pairs, **not** real pilot data):
+Run command: `python backend/scripts/eval_matching.py` (**120** deterministic
+synthetic Bengaluru lost/found pairs, **not** real pilot data):
 
-- **Total pairs**: `10` (5 true matches, 5 non-matches)
-- **TP / FP / TN / FN**: `5 / 0 / 5 / 0`
+- **Total pairs**: `120` (`60` positives, `30` hard negatives sharing category/locality/close date, `30` easy negatives: wrong category, found-before-lost, out-of-radius)
+- **TP / FP / TN / FN**: `60 / 0 / 60 / 0` (`hard_fp: 0`)
 - **Precision**: `1.0`
 - **Recall**: `1.0`
 - **F1**: `1.0`
 - **False match rate**: `0.0`
 
-### Known weaknesses
+### Limits of synthetic data & known weaknesses
 
-- The 10-pair synthetic set is small and clean; real-world Bengaluru reports
-  will contain typos, code-switched phrasing (English/Kannada/Hindi), vague
-  descriptions, and stock photos.
+- Synthetic pairs are generated from structured English templates; real-world
+  Bengaluru reports will contain typos, vague phrasing, Kannada/Hindi/English
+  code-switching, and lower-quality or stock photos.
 - The `deterministic` text/image backend cannot capture deep visual semantics
   across drastically different lighting angles compared to CLIP.
 - Re-run and expand evaluation with anonymised reviewer outcomes (`confirmed` /
-  `dismissed` / `wrong`) during the pilot.
+  `dismissed` / `wrong`) during the Bengaluru pilot.
