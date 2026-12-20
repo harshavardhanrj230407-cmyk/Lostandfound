@@ -17,6 +17,9 @@ def main() -> None:
     tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "findit_e2e.db"
     upload_dir = tmp_dir / "private_uploads"
+    cookie_cache = tmp_dir / "role_cookies.json"
+    if cookie_cache.exists():
+        cookie_cache.unlink()
     if db_file.exists():
         db_file.unlink()
     for suffix in ("-wal", "-shm"):
