@@ -208,6 +208,15 @@ CREATE TABLE IF NOT EXISTS venue_inventory (
 );
 CREATE INDEX IF NOT EXISTS idx_venue_inv_venue ON venue_inventory (venue_id, status);
 
+CREATE TABLE IF NOT EXISTS notification_preferences (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    email_match_leads INTEGER NOT NULL DEFAULT 1,
+    email_claims INTEGER NOT NULL DEFAULT 1,
+    email_handover INTEGER NOT NULL DEFAULT 1,
+    web_push_enabled INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS campus_locations (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
@@ -570,6 +579,19 @@ class Database:
                     self.execute(
                         f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def}"  # nosec B608 - fixed literal definitions.
                     )
+        match_cols = (
+            ("strength_label", "TEXT NOT NULL DEFAULT 'Possible'"),
+            ("review_state", "TEXT NOT NULL DEFAULT 'pending'"),
+            ("reviewed_by", "TEXT"),
+            ("reviewed_at", "TEXT"),
+            ("review_note", "TEXT"),
+        )
+        existing_match = {row["name"] for row in self.fetchall("PRAGMA table_info(matches)")}
+        for col_name, col_def in match_cols:
+            if col_name not in existing_match:
+                self.execute(
+                    f"ALTER TABLE matches ADD COLUMN {col_name} {col_def}"  # nosec B608 - fixed literal definitions.
+                )
 
     def _seed_public_platform_metadata(self) -> None:
         """Seed Bengaluru launch region and editable localities (no personal data)."""

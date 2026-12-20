@@ -71,6 +71,27 @@ def _attr_value_match(a: str | None, b: str | None) -> float | None:
     return 0.0
 
 
+CATEGORY_THRESHOLDS: dict[str, float] = {
+    "documents": 0.65,
+    "wallet": 0.68,
+    "phone": 0.70,
+    "keys": 0.68,
+    "bag": 0.68,
+}
+
+
+def threshold_for_category(category: str, default_threshold: float) -> float:
+    return CATEGORY_THRESHOLDS.get(category.strip().lower(), default_threshold)
+
+
+def classify_strength(score_total: float) -> str:
+    if score_total >= 0.85:
+        return "Strong"
+    if score_total >= 0.70:
+        return "Possible"
+    return "Weak"
+
+
 @dataclass(frozen=True)
 class MatchScoreBreakdown:
     score_total: float
@@ -81,6 +102,7 @@ class MatchScoreBreakdown:
     score_attributes: float
     distance_km: float
     explanation: list[str]
+    strength_label: str = "Possible"
 
 
 class MatchingEngine:
@@ -209,8 +231,9 @@ class MatchingEngine:
         if has_both_images and score_image >= 0.65:
             reasons.append(f"visual photo similarity ({round(score_image * 100)}%)")
 
+        rounded_total = round(min(1.0, total), 4)
         return MatchScoreBreakdown(
-            score_total=round(min(1.0, total), 4),
+            score_total=rounded_total,
             score_text=round(score_text, 4),
             score_image=round(score_image, 4),
             score_location=round(score_location, 4),
@@ -218,6 +241,7 @@ class MatchingEngine:
             score_attributes=round(score_attributes, 4),
             distance_km=round(distance_km, 3),
             explanation=reasons,
+            strength_label=classify_strength(rounded_total),
         )
 
     def run_for_report(self, report_type: str, report_id: str) -> int:
@@ -277,7 +301,8 @@ class MatchingEngine:
 
     def _evaluate_and_persist(self, lost: dict[str, Any], found: dict[str, Any]) -> bool:
         breakdown = self.score_pair(lost, found)
-        if breakdown is None or breakdown.score_total < self._c.settings.match_threshold:
+        min_thresh = threshold_for_category(lost["category"], self._c.settings.match_threshold)
+        if breakdown is None or breakdown.score_total < min_thresh:
             return False
 
         now_iso = utcnow().isoformat()
@@ -298,7 +323,8 @@ class MatchingEngine:
                 """
                 UPDATE matches
                 SET score_total = ?, score_text = ?, score_image = ?, score_location = ?,
-                    score_time = ?, score_attributes = ?, distance_km = ?, explanation = ?, updated_at = ?
+                    score_time = ?, score_attributes = ?, distance_km = ?, explanation = ?,
+                    strength_label = ?, updated_at = ?
                 WHERE id = ?
                 """,
                 (
@@ -310,6 +336,7 @@ class MatchingEngine:
                     breakdown.score_attributes,
                     breakdown.distance_km,
                     json.dumps(breakdown.explanation),
+                    breakdown.strength_label,
                     now_iso,
                     existing["id"],
                 ),
@@ -322,8 +349,8 @@ class MatchingEngine:
             INSERT INTO matches (
                 id, lost_report_id, found_report_id, score_total, score_text, score_image,
                 score_location, score_time, score_attributes, distance_km, explanation,
-                status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'notified', ?, ?)
+                strength_label, review_state, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'notified', ?, ?)
             """,
             (
                 match_id,
@@ -337,6 +364,7 @@ class MatchingEngine:
                 breakdown.score_attributes,
                 breakdown.distance_km,
                 json.dumps(breakdown.explanation),
+                breakdown.strength_label,
                 now_iso,
                 now_iso,
             ),
@@ -427,8 +455,58 @@ class MatchingEngine:
                     "explanation": json.loads(r["explanation"])
                     if isinstance(r["explanation"], str)
                     else r["explanation"],
+                    "strength_label": r.get("strength_label")
+                    or classify_strength(float(r["score_total"])),
+                    "review_state": r.get("review_state") or "pending",
                     "status": r["status"],
                     "created_at": r["created_at"],
                 }
             )
         return out
+
+    def record_match_outcome(
+        self,
+        *,
+        match_id: str,
+        actor_user_id: str,
+        actor_role: str,
+        outcome: str,
+        note: str = "",
+    ) -> dict[str, Any]:
+        """Record human review outcome (confirmed/dismissed/wrong) for a match lead."""
+        clean_outcome = outcome.strip().lower()
+        if clean_outcome not in {"confirmed", "dismissed", "wrong"}:
+            raise ValueError("outcome must be 'confirmed', 'dismissed', or 'wrong'.")
+        row = self._c.db.fetchone(
+            """
+            SELECT m.id, l.user_id AS owner_id, f.user_id AS finder_id
+            FROM matches m
+            JOIN lost_reports l ON l.id = m.lost_report_id
+            JOIN found_reports f ON f.id = m.found_report_id
+            WHERE m.id = ?
+            """,
+            (match_id,),
+        )
+        if not row:
+            raise LookupError("Match not found.")
+        if actor_role not in {"moderator", "admin"} and actor_user_id not in {
+            row["owner_id"],
+            row["finder_id"],
+        }:
+            raise PermissionError("Forbidden: you are not part of this match.")
+        now_iso = utcnow().isoformat()
+        new_status = "manual_rejected" if clean_outcome in {"dismissed", "wrong"} else "notified"
+        self._c.db.execute(
+            """
+            UPDATE matches
+            SET review_state = ?, reviewed_by = ?, reviewed_at = ?, review_note = ?,
+                status = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (clean_outcome, actor_user_id, now_iso, note.strip(), new_status, now_iso, match_id),
+        )
+        return {
+            "match_id": match_id,
+            "review_state": clean_outcome,
+            "reviewed_at": now_iso,
+        }
