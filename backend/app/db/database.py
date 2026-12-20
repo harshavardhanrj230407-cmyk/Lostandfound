@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS users (
     email_verified INTEGER NOT NULL DEFAULT 0,
     password_hash TEXT NOT NULL,
     full_name TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'moderator', 'admin')),
+    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'venue', 'moderator', 'admin')),
 
     phone_ciphertext BLOB,
     phone_iv BLOB,
@@ -100,6 +100,113 @@ CREATE TABLE IF NOT EXISTS categories (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS regions (
+    id TEXT PRIMARY KEY,
+    country TEXT NOT NULL,
+    state TEXT NOT NULL,
+    city TEXT NOT NULL,
+    center_lat REAL NOT NULL,
+    center_lng REAL NOT NULL,
+    default_radius_km REAL NOT NULL DEFAULT 10.0,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    is_default INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS localities (
+    id TEXT PRIMARY KEY,
+    region_id TEXT REFERENCES regions(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    locality_type TEXT NOT NULL DEFAULT 'locality',
+    landmark_hint TEXT NOT NULL DEFAULT '',
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (region_id, name)
+);
+CREATE INDEX IF NOT EXISTS idx_localities_region ON localities (region_id, is_active);
+
+CREATE TABLE IF NOT EXISTS venues (
+    id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    legal_name TEXT NOT NULL,
+    venue_type TEXT NOT NULL CHECK (venue_type IN (
+        'railway_metro', 'bus_terminal', 'mall', 'college', 'restaurant',
+        'hotel', 'office', 'event_organiser', 'other'
+    )),
+    address TEXT NOT NULL,
+    country TEXT NOT NULL DEFAULT 'India',
+    state TEXT NOT NULL DEFAULT 'Karnataka',
+    city TEXT NOT NULL DEFAULT 'Bengaluru',
+    locality_id TEXT REFERENCES localities(id) ON DELETE SET NULL,
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    official_email TEXT NOT NULL,
+    official_phone TEXT,
+    website TEXT,
+    registration_ref TEXT,
+    doc_storage_key TEXT,
+    hours TEXT NOT NULL DEFAULT '',
+    handover_instructions TEXT NOT NULL DEFAULT '',
+    verification_status TEXT NOT NULL DEFAULT 'submitted' CHECK (verification_status IN (
+        'submitted', 'under_review', 'verified', 'rejected', 'suspended'
+    )),
+    duplicate_flag INTEGER NOT NULL DEFAULT 0,
+    flag_reasons TEXT NOT NULL DEFAULT '',
+    verified_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    verified_at TEXT,
+    verification_note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_venues_status ON venues (verification_status, city);
+CREATE INDEX IF NOT EXISTS idx_venues_owner ON venues (owner_user_id);
+
+CREATE TABLE IF NOT EXISTS venue_staff (
+    id TEXT PRIMARY KEY,
+    venue_id TEXT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+    user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    invited_email TEXT NOT NULL,
+    staff_role TEXT NOT NULL CHECK (staff_role IN ('manager', 'front_desk')),
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('invited', 'active', 'removed')),
+    invited_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_venue_staff_venue ON venue_staff (venue_id, status);
+
+CREATE TABLE IF NOT EXISTS venue_verification_history (
+    id TEXT PRIMARY KEY,
+    venue_id TEXT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+    from_status TEXT,
+    to_status TEXT NOT NULL,
+    actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    actor_role TEXT NOT NULL,
+    checklist_json TEXT NOT NULL DEFAULT '{}',
+    reason TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_venue_hist_venue ON venue_verification_history (venue_id, created_at);
+
+CREATE TABLE IF NOT EXISTS venue_inventory (
+    id TEXT PRIMARY KEY,
+    venue_id TEXT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+    found_report_id TEXT REFERENCES found_reports(id) ON DELETE SET NULL,
+    item_summary TEXT NOT NULL,
+    category TEXT NOT NULL,
+    storage_location TEXT NOT NULL,
+    received_by_name TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'in_custody' CHECK (status IN ('in_custody', 'claim_pending', 'handed_over', 'disposed')),
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_venue_inv_venue ON venue_inventory (venue_id, status);
 
 CREATE TABLE IF NOT EXISTS campus_locations (
     id TEXT PRIMARY KEY,
@@ -439,7 +546,147 @@ class Database:
             self._sqlite_conn.row_factory = sqlite3.Row
             self._sqlite_conn.executescript(SQLITE_SCHEMA)
             self._sqlite_conn.commit()
+            self._apply_sqlite_public_platform_columns()
             self._seed_default_campus_metadata()
+            self._seed_public_platform_metadata()
+
+    def _apply_sqlite_public_platform_columns(self) -> None:
+        """Idempotently add Phase 1 city/locality/landmark/venue columns to existing SQLite DBs."""
+        new_cols = (
+            ("country", "TEXT NOT NULL DEFAULT 'India'"),
+            ("state", "TEXT NOT NULL DEFAULT 'Karnataka'"),
+            ("city", "TEXT NOT NULL DEFAULT 'Bengaluru'"),
+            ("locality_id", "TEXT"),
+            ("landmark", "TEXT"),
+            ("venue_id", "TEXT"),
+        )
+        for table in ("lost_reports", "found_reports"):
+            existing = {
+                row["name"]
+                for row in self.fetchall(f"PRAGMA table_info({table})")  # nosec B608 - fixed literal table list.
+            }
+            for col_name, col_def in new_cols:
+                if col_name not in existing:
+                    self.execute(
+                        f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def}"  # nosec B608 - fixed literal definitions.
+                    )
+
+    def _seed_public_platform_metadata(self) -> None:
+        """Seed Bengaluru launch region and editable localities (no personal data)."""
+        from datetime import UTC, datetime
+
+        now_iso = datetime.now(UTC).isoformat()
+        self.execute(
+            """
+            INSERT OR IGNORE INTO regions (
+                id, country, state, city, center_lat, center_lng, default_radius_km,
+                is_active, is_default, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?)
+            """,
+            (
+                "bengaluru",
+                "India",
+                "Karnataka",
+                "Bengaluru",
+                12.9716,
+                77.5946,
+                10.0,
+                now_iso,
+                now_iso,
+            ),
+        )
+        bengaluru_localities = [
+            (
+                "blr-jayanagar",
+                "Jayanagar",
+                "locality",
+                "Jayanagar 4th Block Complex / Metro",
+                12.9250,
+                77.5938,
+            ),
+            (
+                "blr-koramangala",
+                "Koramangala",
+                "locality",
+                "Forum / Sony World Signal",
+                12.9352,
+                77.6245,
+            ),
+            (
+                "blr-indiranagar",
+                "Indiranagar",
+                "locality",
+                "100 Feet Road / Indiranagar Metro",
+                12.9784,
+                77.6408,
+            ),
+            (
+                "blr-majestic",
+                "Majestic",
+                "transit_hub",
+                "KSR Bengaluru Railway / Kempegowda Bus Stand",
+                12.9767,
+                77.5713,
+            ),
+            (
+                "blr-mg-road",
+                "MG Road",
+                "commercial",
+                "MG Road Metro / Church Street",
+                12.9756,
+                77.6066,
+            ),
+            (
+                "blr-whitefield",
+                "Whitefield",
+                "locality",
+                "ITPL / Phoenix Marketcity",
+                12.9698,
+                77.7499,
+            ),
+            (
+                "blr-hsr-layout",
+                "HSR Layout",
+                "locality",
+                "BDA Complex / Agara Lake",
+                12.9121,
+                77.6446,
+            ),
+            (
+                "blr-malleshwaram",
+                "Malleshwaram",
+                "locality",
+                "Orion Mall / 8th Cross",
+                13.0031,
+                77.5643,
+            ),
+            (
+                "blr-electronic-city",
+                "Electronic City",
+                "locality",
+                "Phase 1 Toll Gate / Tech Parks",
+                12.8399,
+                77.6770,
+            ),
+            (
+                "blr-hebbal",
+                "Hebbal",
+                "transit_hub",
+                "Hebbal Flyover / Esteem Mall",
+                13.0358,
+                77.5970,
+            ),
+        ]
+        for lid, name, ltype, hint, lat, lon in bengaluru_localities:
+            self.execute(
+                """
+                INSERT OR IGNORE INTO localities (
+                    id, region_id, name, locality_type, landmark_hint, latitude, longitude,
+                    is_active, created_at, updated_at
+                ) VALUES (?, 'bengaluru', ?, ?, ?, ?, ?, 1, ?, ?)
+                """,
+                (lid, name, ltype, hint, lat, lon, now_iso, now_iso),
+            )
 
     def _seed_default_campus_metadata(self) -> None:
         """Seed default categories and KSIT campus areas (no personal data)."""
