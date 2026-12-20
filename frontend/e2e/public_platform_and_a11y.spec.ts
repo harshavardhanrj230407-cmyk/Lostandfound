@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, Page, test } from "@playwright/test";
+import { Browser, Cookie, expect, Page, test } from "@playwright/test";
 
 const SCREENSHOT_DIR = path.resolve(__dirname, "../../docs/screenshots");
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -54,6 +54,24 @@ async function assertNoSeriousA11y(page: Page, routeName: string) {
   ).toEqual([]);
 }
 
+const roleCookieCache: Record<string, Cookie[]> = {};
+
+async function applyRoleSession(page: Page, browser: Browser, role: "student" | "staff" | "admin") {
+  if (!roleCookieCache[role]) {
+    const ctx = await browser.newContext();
+    const p = await ctx.newPage();
+    if (role === "admin") {
+      await loginAs(p, "admin@example.test", DEMO_PASSWORD, generateTotp(DEMO_ADMIN_TOTP_SECRET));
+    } else {
+      await loginAs(p, `${role}@example.test`, DEMO_PASSWORD);
+    }
+    roleCookieCache[role] = await ctx.cookies(API_BASE);
+    await ctx.close();
+  }
+  await page.context().clearCookies();
+  await page.context().addCookies(roleCookieCache[role]);
+}
+
 async function loginAs(page: Page, email: string, password: string, totp?: string) {
   await page.goto("/login");
   await page.locator("#login-email").fill(email);
@@ -87,13 +105,13 @@ test.describe("Public platform routes, accessibility & Jayanagar wallet demo", (
     }
   });
 
-  test("6-step Jayanagar black wallet demo end-to-end", async ({ page }, testInfo) => {
+  test("6-step Jayanagar black wallet demo end-to-end", async ({ page, browser }, testInfo) => {
     const isMobile = testInfo.project.name === "mobile";
     const tag = `${isMobile ? "m" : "d"}${Date.now()}`;
     const walletTitle = `Black leather wallet Jayanagar ${tag}`;
 
     // Step 1: Student reports lost black wallet in Jayanagar
-    await loginAs(page, "student@example.test", DEMO_PASSWORD);
+    await applyRoleSession(page, browser, "student");
     let csrf =
       (await page.context().cookies(API_BASE)).find((c) => c.name === "findit_csrf")?.value || "";
     const lostRes = await page.request.post(`${API_BASE}/api/v1/reports/lost`, {
@@ -121,7 +139,7 @@ test.describe("Public platform routes, accessibility & Jayanagar wallet demo", (
     const lostId = ((await lostRes.json()) as { id: string }).id;
 
     // Step 2: Finder reports black wallet found nearby (no private contents public)
-    await loginAs(page, "staff@example.test", DEMO_PASSWORD);
+    await applyRoleSession(page, browser, "staff");
     csrf =
       (await page.context().cookies(API_BASE)).find((c) => c.name === "findit_csrf")?.value || "";
     const foundRes = await page.request.post(`${API_BASE}/api/v1/reports/found`, {
@@ -145,7 +163,7 @@ test.describe("Public platform routes, accessibility & Jayanagar wallet demo", (
     const foundId = ((await foundRes.json()) as { id: string }).id;
 
     // Step 3: Admin approves both reports & triggers match
-    await loginAs(page, "admin@example.test", DEMO_PASSWORD, generateTotp(DEMO_ADMIN_TOTP_SECRET));
+    await applyRoleSession(page, browser, "admin");
     csrf =
       (await page.context().cookies(API_BASE)).find((c) => c.name === "findit_csrf")?.value || "";
     expect(
@@ -169,7 +187,7 @@ test.describe("Public platform routes, accessibility & Jayanagar wallet demo", (
     });
 
     // Step 4: Owner views explainable match & submits claim
-    await loginAs(page, "student@example.test", DEMO_PASSWORD);
+    await applyRoleSession(page, browser, "student");
     await page.goto("/matches");
     await expect(page.getByText(/match lead/i).first()).toBeVisible();
     await page.screenshot({ path: shot("demo_jayanagar_match.png", isMobile), fullPage: true });
@@ -192,7 +210,8 @@ test.describe("Public platform routes, accessibility & Jayanagar wallet demo", (
     await page.screenshot({ path: shot("demo_venue_dashboard.png", isMobile), fullPage: true });
 
     // Step 5 & 6: Admin approves claim and records handover
-    await loginAs(page, "admin@example.test", DEMO_PASSWORD, generateTotp(DEMO_ADMIN_TOTP_SECRET));
+    await applyRoleSession(page, browser, "admin");
+    await page.goto("/admin");
     await page.getByRole("tab", { name: /Claims/i }).click();
     const claimCard = page.locator("article", { hasText: walletTitle }).first();
     await expect(claimCard).toBeVisible();
