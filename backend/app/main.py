@@ -11,6 +11,7 @@ from app.api.campus import router as campus_router
 from app.api.claims_chat_handover import router as claims_chat_handover_router
 from app.api.matches import router as matches_router
 from app.api.reports import router as reports_router
+from app.api.trust import router as trust_router
 from app.api.venues import router as venues_router
 from app.core.config import Settings, get_settings
 from app.core.container import build_container
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_profile_router)
     app.include_router(campus_router)
     app.include_router(venues_router)
+    app.include_router(trust_router)
 
     @app.get("/health", tags=["system"])
     def health() -> dict[str, str]:

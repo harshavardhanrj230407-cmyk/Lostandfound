@@ -75,3 +75,10 @@
 - **Matching engine (`backend/app/services/matching.py`, `backend/app/api/matches.py`)**: Added per-category thresholds (`CATEGORY_THRESHOLDS`), strength labels (`Strong`/`Possible`/`Weak`), human review outcome endpoint `POST /api/v1/matches/{match_id}/review` (owner/finder/moderator/admin only, IDOR blocked), and notification preference endpoints `GET/PUT /api/v1/notifications/preferences`.
 - **Evaluation harness (`backend/scripts/eval_matching.py`, `docs/MATCHING.md`)**: 10-pair synthetic Bengaluru dataset scored precision `1.0`, recall `1.0`, F1 `1.0`, false-match rate `0.0` (weaknesses documented honestly).
 - **Frontend (`frontend/src/app/notifications/page.tsx`, `AppShell.tsx`)**: Added Notification Centre page with read/unread state and email preference toggles; added `Alerts` nav link.
+
+## Phase 3: Trust & Safety (`feature/phase3-trust`, 2026-12-20)
+
+- **Advisory fraud signals & safe meeting points (`backend/app/core/trust_safety.py`, `backend/app/api/trust.py`)**: Disposable email domain, claim velocity, repeated failed claims, and duplicate-listing signals returned read-only for moderator review (`auto_ban_applied: false`). Added venue reliability summary helper and 4 Bengaluru safe public meeting points.
+- **Dispute appeal flow**: Added `POST /api/v1/claims/{claim_id}/dispute` (claimant/finder/moderator/admin only, audited).
+- **Frontend**: Added `/safety` page and footer link in `AppShell.tsx`.
+- **Docs & tests**: Added `backend/tests/test_phase3_trust_safety.py` proving advisory signals never auto-ban accounts; updated `docs/SECURITY.md`.
