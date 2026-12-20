@@ -77,9 +77,10 @@ Mapped in `backend/app/services/campus_service.py` (`STATUS_LABELS`):
 
 ## 7. Test Counts & Coverage
 
-- Backend unit/API suite: **41 tests passed**, **88% coverage** across `backend/app` (3,455 statements, 421 missed; exceeds 85% goal).
+- Backend unit/API suite: **53 tests passed in 9.24s**, **87% coverage** across `backend/app` (3,987 statements, 509 missed; exceeds 86% goal).
+- Synthetic matching evaluation (`python backend/scripts/eval_matching.py`): 10 synthetic Bengaluru pairs → precision `1.0`, recall `1.0`, F1 `1.0`, false-match rate `0.0` (not real pilot data).
 - Playwright E2E suite: **10 tests passed** (5 `desktop` 1280×800 and 5 `mobile` 375×812), 14 screenshots saved and inspected in `docs/screenshots/`.
-- Static checks: `ruff check`, `ruff format --check` (with `line-ending='auto'` on Windows), `mypy backend/app`, `bandit -r backend/app -q -ll`, `npm run lint`, `npx tsc --noEmit`, `npm run build` (15 routes). `pip-audit`, `npm audit`, and `gitleaks` run in GitHub Actions CI.
+- Static checks: `ruff check`, `ruff format --check` (`line-ending='auto'` on Windows), `mypy backend/app` (0 issues in 38 source files), `bandit -r backend/app -q -ll`, `npm run lint`, `npx tsc --noEmit`, `npm run build` (**22 routes**). `pip-audit`, `npm audit`, and `gitleaks` run in GitHub Actions CI.
 
 ## 8. Limitations (What the App Still Does NOT Do)
 

@@ -88,3 +88,11 @@
 - Added `/help` FAQ & contact page (`frontend/src/app/help/page.tsx`) linked from `AppShell.tsx` footer.
 - Added standalone draft legal docs `docs/PRIVACY_NOTICE.md` and `docs/TERMS.md` matching `/privacy` and `/terms`.
 - All core Phase 4.2 production-deploy files (`render.yaml`, `docker-compose.prod.yml`, `deploy/Caddyfile`, `.env.production.example`, `validate_prod_env.py`, `run_migrations.py`, `bootstrap_admin.py`, `backup_postgres.sh`, `restore_test_postgres.sh`, `smoke_test_staging.py`, `docs/DEPLOYMENT.md`, `docs/DEPLOY_STAGING.md`, manual deploy workflow) were already merged into `main`.
+
+## Phase 5: Pilot, Survey & Demo Artefacts (`feature/phase5-pilot`, 2026-12-20)
+
+- Added `docs/SURVEY.md` (anonymous Google/Microsoft Forms definition, consent, DPDP handling, empty results template — zero fabricated data).
+- Added `backend/scripts/analyze_survey.py` (CSV counts & percentages script; contains no invented data).
+- Added `docs/PILOT_PLAN.md` (Bengaluru pilot scope, roles, timeline template, incident response, empty real-data metrics template).
+- Added `docs/DEMO_SCRIPT.md` (6-step Jayanagar black wallet end-to-end demo script, offline SQLite fallback).
+- Updated `docs/REPORT_FACTS.md` with real Phase 1–5 numbers (**53 passed**, **87% coverage**, **22 frontend routes**).
