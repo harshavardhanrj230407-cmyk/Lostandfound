@@ -80,5 +80,12 @@ notes, exact handover location and ownership proof are not returned publicly.
 - Draft Privacy Notice (`/privacy`) and Terms of Use (`/terms`) pages are
   provided for college review prior to live campus use; DPDP consent timestamps
   are persisted in `users.dpdp_consent_at`.
+- Fraud and abuse signals (`backend/app/core/trust_safety.py`,
+  `GET /api/v1/admin/trust/signals/{user_id}`) are strictly **advisory** for
+  human moderators. No automated signal ever bans, suspends, or rejects an
+  account. Suspensions and claim dispute decisions (`POST /api/v1/claims/{id}/dispute`)
+  are recorded human actions with audit log entries.
+- Safe handover guidance and public Bengaluru meeting points are served from
+  `GET /api/v1/safety/meeting-points` and `/safety`.
 - This checklist is not a substitute for deployment-specific testing, privacy
   review or legal advice under DPDP/GDPR.
