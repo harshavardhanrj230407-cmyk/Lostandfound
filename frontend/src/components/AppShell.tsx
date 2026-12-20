@@ -13,6 +13,7 @@ const NAV_LINKS = [
   { href: "/report-lost", label: "Report Lost" },
   { href: "/report-found", label: "Report Found" },
   { href: "/matches", label: "Matches" },
+  { href: "/notifications", label: "Alerts" },
   { href: "/verification", label: "Claim" },
   { href: "/chat", label: "Chat" },
   { href: "/handover", label: "Handover" },

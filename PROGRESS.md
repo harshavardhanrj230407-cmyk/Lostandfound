@@ -68,3 +68,10 @@
 - **Frontend**: Installed `leaflet` + `@types/leaflet`; added `MapView.tsx` (OSM tiles, no tracking/paid key, graceful offline fallback), `/venues`, `/venues/[id]`, `/venue-dashboard`; updated `AppShell.tsx` to Bengaluru public platform wording and added `Venues` nav link.
 - **Docs**: Added `docs/PUBLIC_PLATFORM_MIGRATION.md` and `docs/VENUE_VERIFICATION.md`.
 - **Tests**: Added `backend/tests/test_phase1_public_platform.py`. **48 passed in 10.66s**, **87% coverage** (`geo.py` 100%, `venues.py` 88%).
+
+## Phase 2: Explainable Matching & Notifications (`feature/phase2-matching`, 2026-12-20)
+
+- **Migration (`db/migrations/004_matching_notifications.sql` + `_down.sql`, `db/Dockerfile`, `database.py`)**: Added `strength_label`, `review_state`, `reviewed_by`, `reviewed_at`, `review_note` to `matches` and created `notification_preferences`.
+- **Matching engine (`backend/app/services/matching.py`, `backend/app/api/matches.py`)**: Added per-category thresholds (`CATEGORY_THRESHOLDS`), strength labels (`Strong`/`Possible`/`Weak`), human review outcome endpoint `POST /api/v1/matches/{match_id}/review` (owner/finder/moderator/admin only, IDOR blocked), and notification preference endpoints `GET/PUT /api/v1/notifications/preferences`.
+- **Evaluation harness (`backend/scripts/eval_matching.py`, `docs/MATCHING.md`)**: 10-pair synthetic Bengaluru dataset scored precision `1.0`, recall `1.0`, F1 `1.0`, false-match rate `0.0` (weaknesses documented honestly).
+- **Frontend (`frontend/src/app/notifications/page.tsx`, `AppShell.tsx`)**: Added Notification Centre page with read/unread state and email preference toggles; added `Alerts` nav link.
