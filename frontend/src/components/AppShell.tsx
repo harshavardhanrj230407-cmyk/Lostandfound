@@ -205,6 +205,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           and hand over items at a verified venue or safe public meeting point.
         </p>
         <p className="mt-1.5 flex items-center justify-center gap-4">
+          <Link href="/help" className="font-semibold text-emerald-700 hover:underline">
+            Help &amp; FAQ
+          </Link>
           <Link href="/safety" className="font-semibold text-emerald-700 hover:underline">
             Safety Tips
           </Link>
