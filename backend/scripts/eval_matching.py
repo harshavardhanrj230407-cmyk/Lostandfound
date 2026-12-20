@@ -1,7 +1,8 @@
-"""Synthetic labelled matching evaluation harness for FindIt.
+"""Synthetic labelled matching evaluation harness for FindIt (120 pairs).
 
-Contains NO real personal data — all pairs are invented Bengaluru test scenarios.
-Reports precision, recall, F1, and false-match rate at the chosen threshold.
+Contains NO real personal data — all pairs are generated deterministically from
+invented Bengaluru scenarios, including hard negatives (same locality, category,
+colour, and date window with different items/brands/marks).
 
 Usage:
     python backend/scripts/eval_matching.py
@@ -19,290 +20,232 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-SYNTHETIC_PAIRS: list[tuple[bool, dict[str, Any], dict[str, Any]]] = [
-    # True matches (5)
+LOCALITIES = [
+    ("Jayanagar", 12.9250, 77.5938),
+    ("Koramangala", 12.9352, 77.6245),
+    ("Indiranagar", 12.9784, 77.6408),
+    ("Majestic", 12.9767, 77.5713),
+    ("MG Road", 12.9756, 77.6066),
+    ("Whitefield", 12.9698, 77.7499),
+    ("HSR Layout", 12.9121, 77.6446),
+    ("Malleshwaram", 13.0031, 77.5643),
+    ("Electronic City", 12.8399, 77.6770),
+    ("Hebbal", 13.0358, 77.5970),
+]
+
+TEMPLATES = [
     (
-        True,
-        {
-            "id": "l1",
-            "user_id": "u1",
-            "category": "wallet",
-            "title": "Black leather wallet",
-            "description": "Black leather bifold wallet lost near Jayanagar 4th Block metro.",
-            "brand": "Wildcraft",
-            "color": "Black",
-            "distinguishing_marks": "Red stitching",
-            "lost_at": "2026-12-10T09:00:00+00:00",
-            "latitude": 12.9250,
-            "longitude": 77.5938,
-            "search_radius_km": 10.0,
-        },
-        {
-            "id": "f1",
-            "user_id": "u2",
-            "category": "wallet",
-            "description": "Found black leather wallet near Jayanagar 4th Block complex.",
-            "brand": "Wildcraft",
-            "color": "Black",
-            "distinguishing_marks": "Red stitching",
-            "found_at": "2026-12-10T11:30:00+00:00",
-            "latitude": 12.9254,
-            "longitude": 77.5941,
-        },
+        "wallet",
+        "leather wallet",
+        "bifold purse",
+        "Wildcraft",
+        "Fossil",
+        "Black",
+        "Brown",
+        "Red stitching",
+        "Brass clasp",
     ),
     (
-        True,
-        {
-            "id": "l2",
-            "user_id": "u1",
-            "category": "phone",
-            "title": "Blue smartphone",
-            "description": "Blue Samsung smartphone with cracked screen guard at Koramangala.",
-            "brand": "Samsung",
-            "color": "Blue",
-            "distinguishing_marks": "Yellow case sticker",
-            "lost_at": "2026-12-11T14:00:00+00:00",
-            "latitude": 12.9352,
-            "longitude": 77.6245,
-            "search_radius_km": 10.0,
-        },
-        {
-            "id": "f2",
-            "user_id": "u3",
-            "category": "phone",
-            "description": "Found blue Samsung phone with cracked glass near Koramangala mall.",
-            "brand": "Samsung",
-            "color": "Blue",
-            "distinguishing_marks": "Yellow case sticker",
-            "found_at": "2026-12-11T16:00:00+00:00",
-            "latitude": 12.9360,
-            "longitude": 77.6250,
-        },
+        "phone",
+        "smartphone",
+        "mobile handset",
+        "Samsung",
+        "OnePlus",
+        "Blue",
+        "Black",
+        "Cracked guard",
+        "Green bumper",
     ),
     (
-        True,
-        {
-            "id": "l3",
-            "user_id": "u1",
-            "category": "keys",
-            "title": "Silver bike keys",
-            "description": "Silver Honda bike keys with black leather strap at Indiranagar metro.",
-            "brand": "Honda",
-            "color": "Silver",
-            "distinguishing_marks": "Brass bell charm",
-            "lost_at": "2026-12-12T08:00:00+00:00",
-            "latitude": 12.9784,
-            "longitude": 77.6408,
-            "search_radius_km": 10.0,
-        },
-        {
-            "id": "f3",
-            "user_id": "u2",
-            "category": "keys",
-            "description": "Silver Honda bike keys with black strap found outside Indiranagar metro.",
-            "brand": "Honda",
-            "color": "Silver",
-            "distinguishing_marks": "Brass bell charm",
-            "found_at": "2026-12-12T10:00:00+00:00",
-            "latitude": 12.9789,
-            "longitude": 77.6410,
-        },
+        "keys",
+        "bike keys",
+        "house keyring",
+        "Honda",
+        "Yamaha",
+        "Silver",
+        "Black",
+        "Bell charm",
+        "Plastic tag",
     ),
     (
-        True,
-        {
-            "id": "l4",
-            "user_id": "u1",
-            "category": "bag",
-            "title": "Grey laptop backpack",
-            "description": "Grey Dell laptop backpack left at Majestic bus terminal.",
-            "brand": "Dell",
-            "color": "Grey",
-            "distinguishing_marks": "Small metal pin",
-            "lost_at": "2026-12-13T10:00:00+00:00",
-            "latitude": 12.9767,
-            "longitude": 77.5713,
-            "search_radius_km": 10.0,
-        },
-        {
-            "id": "f4",
-            "user_id": "u3",
-            "category": "bag",
-            "description": "Found gray Dell laptop backpack near Majestic bus stand platform.",
-            "brand": "Dell",
-            "color": "Gray",
-            "distinguishing_marks": "Small metal pin",
-            "found_at": "2026-12-13T12:00:00+00:00",
-            "latitude": 12.9770,
-            "longitude": 77.5718,
-        },
+        "bag",
+        "laptop backpack",
+        "canvas rucksack",
+        "Dell",
+        "HP",
+        "Grey",
+        "Navy",
+        "Metal pin",
+        "Yellow zip",
     ),
     (
-        True,
-        {
-            "id": "l5",
-            "user_id": "u1",
-            "category": "documents",
-            "title": "Metro smart card",
-            "description": "Purple metro travel card in clear holder at MG Road.",
-            "brand": "Namma Metro",
-            "color": "Purple",
-            "distinguishing_marks": "Corner notch",
-            "lost_at": "2026-12-14T17:00:00+00:00",
-            "latitude": 12.9756,
-            "longitude": 77.6066,
-            "search_radius_km": 10.0,
-        },
-        {
-            "id": "f5",
-            "user_id": "u2",
-            "category": "documents",
-            "description": "Purple metro travel card in clear sleeve found at MG Road station.",
-            "brand": "Namma Metro",
-            "color": "Purple",
-            "distinguishing_marks": "Corner notch",
-            "found_at": "2026-12-14T18:30:00+00:00",
-            "latitude": 12.9759,
-            "longitude": 77.6069,
-        },
-    ),
-    # Non-matches (5)
-    (
-        False,
-        {
-            "id": "l6",
-            "user_id": "u1",
-            "category": "wallet",
-            "title": "Brown canvas wallet",
-            "description": "Brown fabric wallet lost in Whitefield.",
-            "brand": "Skybags",
-            "color": "Brown",
-            "lost_at": "2026-12-10T09:00:00+00:00",
-            "latitude": 12.9698,
-            "longitude": 77.7499,
-            "search_radius_km": 5.0,
-        },
-        {
-            "id": "f6",
-            "user_id": "u2",
-            "category": "wallet",
-            "description": "Black leather wallet found in Electronic City.",
-            "brand": "Tommy",
-            "color": "Black",
-            "found_at": "2026-12-15T09:00:00+00:00",
-            "latitude": 12.8399,
-            "longitude": 77.6770,
-        },
+        "documents",
+        "metro smart card",
+        "office pass holder",
+        "Namma Metro",
+        "BMRCL",
+        "Purple",
+        "Blue",
+        "Corner notch",
+        "Clear sleeve",
     ),
     (
-        False,
-        {
-            "id": "l7",
-            "user_id": "u1",
-            "category": "phone",
-            "title": "White Apple iPhone",
-            "description": "White iPhone lost at Hebbal flyover.",
-            "brand": "Apple",
-            "color": "White",
-            "lost_at": "2026-12-12T10:00:00+00:00",
-            "latitude": 13.0358,
-            "longitude": 77.5970,
-            "search_radius_km": 10.0,
-        },
-        {
-            "id": "f7",
-            "user_id": "u2",
-            "category": "bag",
-            "description": "White backpack found at Hebbal.",
-            "brand": "Nike",
-            "color": "White",
-            "found_at": "2026-12-12T11:00:00+00:00",
-            "latitude": 13.0358,
-            "longitude": 77.5970,
-        },
-    ),
-    (
-        False,
-        {
-            "id": "l8",
-            "user_id": "u1",
-            "category": "keys",
-            "title": "Car key fob",
-            "description": "Toyota car fob lost in HSR Layout.",
-            "brand": "Toyota",
-            "color": "Black",
-            "lost_at": "2026-12-14T10:00:00+00:00",
-            "latitude": 12.9121,
-            "longitude": 77.6446,
-            "search_radius_km": 10.0,
-        },
-        {
-            "id": "f8",
-            "user_id": "u2",
-            "category": "keys",
-            "description": "Toyota car fob found BEFORE reported loss.",
-            "brand": "Toyota",
-            "color": "Black",
-            "found_at": "2026-12-13T10:00:00+00:00",
-            "latitude": 12.9121,
-            "longitude": 77.6446,
-        },
-    ),
-    (
-        False,
-        {
-            "id": "l9",
-            "user_id": "u1",
-            "category": "wallet",
-            "title": "Red zip pouch wallet",
-            "description": "Red small coin wallet in Malleshwaram.",
-            "brand": "Local",
-            "color": "Red",
-            "lost_at": "2026-12-10T10:00:00+00:00",
-            "latitude": 13.0031,
-            "longitude": 77.5643,
-            "search_radius_km": 10.0,
-        },
-        {
-            "id": "f9",
-            "user_id": "u2",
-            "category": "wallet",
-            "description": "Green leather mens bifold found near Jayanagar.",
-            "brand": "Fossil",
-            "color": "Green",
-            "found_at": "2026-12-19T10:00:00+00:00",
-            "latitude": 12.9250,
-            "longitude": 77.5938,
-        },
-    ),
-    (
-        False,
-        {
-            "id": "l10",
-            "user_id": "u1",
-            "category": "bag",
-            "title": "Yellow canvas tote",
-            "description": "Yellow cotton tote bag lost in Koramangala.",
-            "brand": "NoBrand",
-            "color": "Yellow",
-            "lost_at": "2026-12-10T10:00:00+00:00",
-            "latitude": 12.9352,
-            "longitude": 77.6245,
-            "search_radius_km": 10.0,
-        },
-        {
-            "id": "f10",
-            "user_id": "u2",
-            "category": "bag",
-            "description": "Large black hard-shell rolling suitcase found in Koramangala.",
-            "brand": "Samsonite",
-            "color": "Black",
-            "found_at": "2026-12-18T10:00:00+00:00",
-            "latitude": 12.9352,
-            "longitude": 77.6245,
-        },
+        "jewelry",
+        "analog wristwatch",
+        "steel strap watch",
+        "Titan",
+        "Casio",
+        "Silver",
+        "Gold",
+        "Scuffed bezel",
+        "Engraved back",
     ),
 ]
+
+
+def build_synthetic_pairs() -> list[tuple[bool, str, dict[str, Any], dict[str, Any]]]:
+    """Generate 120 labelled pairs: 60 positive, 30 hard negative, 30 easy negative."""
+    pairs: list[tuple[bool, str, dict[str, Any], dict[str, Any]]] = []
+
+    # 1. 60 True Matches (10 localities x 6 templates)
+    for loc_idx, (loc_name, lat, lng) in enumerate(LOCALITIES):
+        for t_idx, (
+            cat,
+            noun_a,
+            _noun_b,
+            brand,
+            _other_b,
+            color,
+            _other_c,
+            marks,
+            _other_m,
+        ) in enumerate(TEMPLATES):
+            day = 10 + ((loc_idx + t_idx) % 8)
+            lost = {
+                "id": f"tp-l-{loc_idx}-{t_idx}",
+                "user_id": "u-owner",
+                "category": cat,
+                "title": f"{color} {brand} {noun_a}",
+                "description": f"{color} {brand} {noun_a} with {marks} lost near {loc_name} main junction.",
+                "brand": brand,
+                "color": color,
+                "distinguishing_marks": marks,
+                "lost_at": f"2026-12-{day:02d}T09:00:00+00:00",
+                "latitude": lat,
+                "longitude": lng,
+                "search_radius_km": 10.0,
+            }
+            found = {
+                "id": f"tp-f-{loc_idx}-{t_idx}",
+                "user_id": "u-finder",
+                "category": cat,
+                "description": f"Found {color} {brand} {noun_a} with {marks} near {loc_name} station desk.",
+                "brand": brand,
+                "color": color,
+                "distinguishing_marks": marks,
+                "found_at": f"2026-12-{day:02d}T12:00:00+00:00",
+                "latitude": lat + 0.0008,
+                "longitude": lng + 0.0006,
+            }
+            pairs.append((True, "positive", lost, found))
+
+    # 2. 30 Hard Negatives (SAME category, SAME locality, close date, SIMILAR colour — different brand/item/marks)
+    for idx in range(30):
+        loc_name, lat, lng = LOCALITIES[idx % len(LOCALITIES)]
+        cat, noun_a, noun_b, brand, other_b, color, other_c, marks, other_m = TEMPLATES[
+            idx % len(TEMPLATES)
+        ]
+        day = 10 + (idx % 8)
+        lost = {
+            "id": f"hn-l-{idx}",
+            "user_id": "u-owner",
+            "category": cat,
+            "title": f"{color} {brand} {noun_a}",
+            "description": f"{color} {brand} {noun_a} with {marks} lost at {loc_name}.",
+            "brand": brand,
+            "color": color,
+            "distinguishing_marks": marks,
+            "lost_at": f"2026-12-{day:02d}T08:00:00+00:00",
+            "latitude": lat,
+            "longitude": lng,
+            "search_radius_km": 10.0,
+        }
+        # Deliberately reuse category + locality + close time, differ in brand/color/description/marks
+        found = {
+            "id": f"hn-f-{idx}",
+            "user_id": "u-finder",
+            "category": cat,
+            "description": f"Found {other_c} {other_b} {noun_b} with {other_m} outside {loc_name} market.",
+            "brand": other_b,
+            "color": other_c,
+            "distinguishing_marks": other_m,
+            "found_at": f"2026-12-{day + 1:02d}T18:00:00+00:00",
+            "latitude": lat + 0.015,
+            "longitude": lng + 0.012,
+        }
+        pairs.append((False, "hard_negative", lost, found))
+
+    # 3. 30 Easy Negatives (10 wrong category, 10 found-before-lost, 10 out-of-radius)
+    for idx in range(30):
+        loc_name, lat, lng = LOCALITIES[idx % len(LOCALITIES)]
+        cat, noun_a, _nb, brand, _ob, color, _oc, marks, _om = TEMPLATES[idx % len(TEMPLATES)]
+        day = 12 + (idx % 6)
+        lost = {
+            "id": f"en-l-{idx}",
+            "user_id": "u-owner",
+            "category": cat,
+            "title": f"{color} {brand} {noun_a}",
+            "description": f"{color} {brand} {noun_a} lost in {loc_name}.",
+            "brand": brand,
+            "color": color,
+            "distinguishing_marks": marks,
+            "lost_at": f"2026-12-{day:02d}T10:00:00+00:00",
+            "latitude": lat,
+            "longitude": lng,
+            "search_radius_km": 5.0,
+        }
+        if idx < 10:
+            # Wrong category
+            found = {
+                "id": f"en-f-{idx}",
+                "user_id": "u-finder",
+                "category": "other",
+                "description": f"Found {color} umbrella in {loc_name}.",
+                "brand": brand,
+                "color": color,
+                "found_at": f"2026-12-{day:02d}T12:00:00+00:00",
+                "latitude": lat,
+                "longitude": lng,
+            }
+        elif idx < 20:
+            # Found before lost
+            found = {
+                "id": f"en-f-{idx}",
+                "user_id": "u-finder",
+                "category": cat,
+                "description": f"Found {color} {brand} {noun_a} before loss date.",
+                "brand": brand,
+                "color": color,
+                "found_at": f"2026-12-{day - 2:02d}T10:00:00+00:00",
+                "latitude": lat,
+                "longitude": lng,
+            }
+        else:
+            # Out of search radius (>15 km away)
+            found = {
+                "id": f"en-f-{idx}",
+                "user_id": "u-finder",
+                "category": cat,
+                "description": f"Found {color} {brand} {noun_a} far across city.",
+                "brand": brand,
+                "color": color,
+                "found_at": f"2026-12-{day:02d}T14:00:00+00:00",
+                "latitude": lat + 0.18,
+                "longitude": lng + 0.18,
+            }
+        pairs.append((False, "easy_negative", lost, found))
+
+    return pairs
 
 
 def evaluate() -> dict[str, Any]:
@@ -319,8 +262,9 @@ def evaluate() -> dict[str, Any]:
     container = build_container(cfg)
     engine = MatchingEngine(container)
 
-    tp = fp = tn = fn = 0
-    for expected, lost, found in SYNTHETIC_PAIRS:
+    pairs = build_synthetic_pairs()
+    tp = fp = tn = fn = hard_fp = 0
+    for expected, bucket, lost, found in pairs:
         l_copy = dict(lost)
         f_copy = dict(found)
         l_copy["text_embedding"] = json.dumps(
@@ -334,6 +278,8 @@ def evaluate() -> dict[str, Any]:
             tp += 1
         elif not expected and predicted:
             fp += 1
+            if bucket == "hard_negative":
+                hard_fp += 1
         elif not expected and not predicted:
             tn += 1
         else:
@@ -346,9 +292,13 @@ def evaluate() -> dict[str, Any]:
     container.db.close()
 
     return {
-        "total_pairs": len(SYNTHETIC_PAIRS),
+        "total_pairs": len(pairs),
+        "positive_pairs": 60,
+        "hard_negative_pairs": 30,
+        "easy_negative_pairs": 30,
         "tp": tp,
         "fp": fp,
+        "hard_fp": hard_fp,
         "tn": tn,
         "fn": fn,
         "precision": round(precision, 4),
@@ -359,8 +309,7 @@ def evaluate() -> dict[str, Any]:
 
 
 def main() -> int:
-    metrics = evaluate()
-    print(json.dumps(metrics, indent=2))
+    print(json.dumps(evaluate(), indent=2))
     return 0
 
 

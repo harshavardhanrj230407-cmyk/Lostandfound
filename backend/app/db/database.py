@@ -208,6 +208,26 @@ CREATE TABLE IF NOT EXISTS venue_inventory (
 );
 CREATE INDEX IF NOT EXISTS idx_venue_inv_venue ON venue_inventory (venue_id, status);
 
+CREATE TABLE IF NOT EXISTS pilot_feedback (
+    id TEXT PRIMARY KEY,
+    user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    category TEXT NOT NULL DEFAULT 'general',
+    comment TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS anonymous_survey_responses (
+    id TEXT PRIMARY KEY,
+    age_band TEXT NOT NULL,
+    primary_role TEXT NOT NULL,
+    city TEXT NOT NULL,
+    lost_item_recently TEXT NOT NULL,
+    would_use_findit TEXT NOT NULL,
+    trust_strangers INTEGER NOT NULL CHECK (trust_strangers BETWEEN 1 AND 5),
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS notification_preferences (
     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     email_match_leads INTEGER NOT NULL DEFAULT 1,
