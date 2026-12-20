@@ -82,3 +82,9 @@
 - **Dispute appeal flow**: Added `POST /api/v1/claims/{claim_id}/dispute` (claimant/finder/moderator/admin only, audited).
 - **Frontend**: Added `/safety` page and footer link in `AppShell.tsx`.
 - **Docs & tests**: Added `backend/tests/test_phase3_trust_safety.py` proving advisory signals never auto-ban accounts; updated `docs/SECURITY.md`.
+
+## Phase 4: UX & Production Artefacts (`feature/phase4-production`, 2026-12-20)
+
+- Added `/help` FAQ & contact page (`frontend/src/app/help/page.tsx`) linked from `AppShell.tsx` footer.
+- Added standalone draft legal docs `docs/PRIVACY_NOTICE.md` and `docs/TERMS.md` matching `/privacy` and `/terms`.
+- All core Phase 4.2 production-deploy files (`render.yaml`, `docker-compose.prod.yml`, `deploy/Caddyfile`, `.env.production.example`, `validate_prod_env.py`, `run_migrations.py`, `bootstrap_admin.py`, `backup_postgres.sh`, `restore_test_postgres.sh`, `smoke_test_staging.py`, `docs/DEPLOYMENT.md`, `docs/DEPLOY_STAGING.md`, manual deploy workflow) were already merged into `main`.
