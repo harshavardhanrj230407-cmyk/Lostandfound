@@ -80,7 +80,7 @@ Mapped in `backend/app/services/campus_service.py` (`STATUS_LABELS`):
 - Backend unit/API suite: **54 tests passed in 13.61s**, **87% coverage** across `backend/app` (4,065 statements, 520 missed; exceeds 86% goal).
 - Synthetic matching evaluation (`python backend/scripts/eval_matching.py`): **120** synthetic Bengaluru pairs (60 positive, 30 hard negative, 30 easy negative) → TP `60`, FP `0` (`hard_fp: 0`), TN `60`, FN `0`, precision `1.0`, recall `1.0`, F1 `1.0`, false-match rate `0.0` (synthetic only; not real pilot data).
 - Playwright E2E suite: **14 tests** across `findit.spec.ts` (10 passed T1–T10 baseline) and `public_platform_and_a11y.spec.ts` (4 passed: axe-core WCAG 2A/2AA on `/`, `/venues`, `/safety`, `/privacy`, `/terms` with 0 serious/critical violations + 6-step Jayanagar black wallet demo on desktop & 375px mobile).
-- Static checks: `ruff check`, `ruff format --check` (`line-ending='auto'` on Windows), `mypy backend/app` (0 issues in 39 source files), `bandit -r backend/app -q -ll`, `npm run lint`, `npx tsc --noEmit`, `npm run build` (**24 routes**). `pip-audit`, `npm audit`, and `gitleaks` run in GitHub Actions CI.
+- Static checks: `ruff check`, `ruff format --check` (`line-ending='auto'` on Windows), `mypy backend/app` (0 issues in 39 source files), `bandit -r backend/app -q -ll`, `npm run lint`, `npx tsc --noEmit`, `npm run build` (**25 routes** with `/help` merged). `pip-audit`, `npm audit`, and `gitleaks` run in GitHub Actions CI.
 
 ## 8. Limitations (What the App Still Does NOT Do)
 

@@ -83,11 +83,25 @@
 - **Frontend**: Added `/safety` page and footer link in `AppShell.tsx`.
 - **Docs & tests**: Added `backend/tests/test_phase3_trust_safety.py` proving advisory signals never auto-ban accounts; updated `docs/SECURITY.md`.
 
+## Phase 4: UX & Production Artefacts (`feature/phase4-production`, 2026-12-20)
+
+- Added `/help` FAQ & contact page (`frontend/src/app/help/page.tsx`) linked from `AppShell.tsx` footer.
+- Added standalone draft legal docs `docs/PRIVACY_NOTICE.md` and `docs/TERMS.md` matching `/privacy` and `/terms`.
+- All core Phase 4.2 production-deploy files (`render.yaml`, `docker-compose.prod.yml`, `deploy/Caddyfile`, `.env.production.example`, `validate_prod_env.py`, `run_migrations.py`, `bootstrap_admin.py`, `backup_postgres.sh`, `restore_test_postgres.sh`, `smoke_test_staging.py`, `docs/DEPLOYMENT.md`, `docs/DEPLOY_STAGING.md`, manual deploy workflow) were already merged into `main`.
+
+## Phase 5: Pilot, Survey & Demo Artefacts (`feature/phase5-pilot`, 2026-12-20)
+
+- Added `docs/SURVEY.md` (anonymous Google/Microsoft Forms definition, consent, DPDP handling, empty results template — zero fabricated data).
+- Added `backend/scripts/analyze_survey.py` (CSV counts & percentages script; contains no invented data).
+- Added `docs/PILOT_PLAN.md` (Bengaluru pilot scope, roles, timeline template, incident response, empty real-data metrics template).
+- Added `docs/DEMO_SCRIPT.md` (6-step Jayanagar black wallet end-to-end demo script, offline SQLite fallback).
+- Updated `docs/REPORT_FACTS.md` with real Phase 1–5 numbers.
+
 ## Final gaps branch (`feature/final-gaps`, 2026-12-20)
 
 - **120-pair matching eval (`backend/scripts/eval_matching.py`, `docs/MATCHING.md`)**: 60 positive, 30 hard negative (same category/locality/close date), 30 easy negative → TP `60`, FP `0` (`hard_fp: 0`), TN `60`, FN `0`, precision `1.0`, recall `1.0`, F1 `1.0`, false-match rate `0.0`. Limits of synthetic data documented honestly.
 - **Pilot tooling (`backend/app/api/pilot.py`, `/pilot`, `/feedback`, `/survey`)**: Admin pilot metrics + CSV export strictly separating `demo_seed` (`@example.test`) from `pilot_real`; authenticated feedback form; optional anonymous survey behind `FINDIT_ENABLE_ANONYMOUS_SURVEY` / `NEXT_PUBLIC_ENABLE_SURVEY`. Tested in `backend/tests/test_pilot_and_venue_docs.py`.
 - **Playwright & axe-core (`frontend/e2e/public_platform_and_a11y.spec.ts`)**: Installed `@axe-core/playwright`; **4 passed** (desktop & 375px mobile): WCAG 2A/2AA axe audit on `/`, `/venues`, `/safety`, `/privacy`, `/terms` (0 serious/critical issues) + full 6-step Jayanagar black wallet demo end-to-end with screenshots saved to `docs/screenshots/demo_*.png`.
 - **Visual audit catch**: Updated stale campus/KSIT landing copy in `frontend/src/app/page.tsx` to Bengaluru city-level copy.
-- **Gates**: Backend **54 passed in 13.61s**, **87% coverage**, `ruff`, `mypy` (39 files), `bandit -ll` green; Frontend `eslint` (0 errors/warnings), `tsc --noEmit` (0 errors), `next build` (**24 routes**).
+- **Gates**: Backend **54 passed in 13.61s**, **87% coverage**, `ruff`, `mypy` (39 files), `bandit -ll` green; Frontend `eslint` (0 errors/warnings), `tsc --noEmit` (0 errors), `next build` (**24 routes** before merging `/help` from Phase 4).
 - **Unverified locally**: Docker / PostgreSQL migrations `001`–`004` / Redis / Celery / ClamAV (Docker not installed); `gh` CLI not installed; Gitleaks blocked by Windows Application Control (CI runs it).
