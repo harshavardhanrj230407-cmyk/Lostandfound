@@ -384,7 +384,7 @@ class AuthService:
         return {
             **tokens,
             "user": self._safe_user_summary(user),
-            "requires_mfa_enrollment": (user["role"] == "admin" and not mfa_verified),
+            "requires_mfa_enrollment": (user["role"] in {"admin", "police"} and not mfa_verified),
         }
 
     def _issue_session_tokens(
