@@ -62,8 +62,8 @@ def run_smoke_test(base_url: str, timeout: float = 10.0) -> list[str]:
         except httpx.HTTPError as exc:
             failures.append(f"CSRF check failed: {exc}")
 
-        # 4. Public search endpoints
-        for path in ("/api/v1/categories", "/api/v1/locations", "/api/v1/reports/found/public"):
+        # 4. Public search endpoints & private found-report rule
+        for path in ("/api/v1/categories", "/api/v1/locations", "/api/v1/reports/lost/public"):
             try:
                 r = client.get(f"{base}{path}")
                 if r.status_code != 200:
@@ -72,6 +72,17 @@ def run_smoke_test(base_url: str, timeout: float = 10.0) -> list[str]:
                     print(f"OK: {path} -> 200")
             except httpx.HTTPError as exc:
                 failures.append(f"{path} request failed: {exc}")
+
+        try:
+            rf = client.get(f"{base}/api/v1/reports/found/public")
+            if rf.status_code != 403:
+                failures.append(
+                    f"/api/v1/reports/found/public returned {rf.status_code} (expected 403 private)"
+                )
+            else:
+                print("OK: /api/v1/reports/found/public -> 403 (private enforced)")
+        except httpx.HTTPError as exc:
+            failures.append(f"Private found-report check failed: {exc}")
 
     return failures
 

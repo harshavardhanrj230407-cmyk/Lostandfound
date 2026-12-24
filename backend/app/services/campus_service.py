@@ -10,6 +10,7 @@ from app.core.container import AppContainer
 from app.core.security import utcnow
 
 STATUS_LABELS: dict[str, str] = {
+    # Legacy workflow states
     "pending_review": "Submitted/Pending Review",
     "open": "Approved/Published",
     "potential_match": "Approved/Published",
@@ -17,12 +18,22 @@ STATUS_LABELS: dict[str, str] = {
     "passed_awaiting_finder": "Claim Submitted/Verification in Progress",
     "passed_awaiting_admin": "Claim Submitted/Verification in Progress",
     "verified": "Claim Submitted/Verification in Progress",
-    "handover_scheduled": "Claim Submitted/Verification in Progress",
+    "handover_scheduled": "Handover Scheduled",
     "returned_closed": "Returned to Owner/Closed",
     "rejected": "Rejected",
     "admin_declined": "Rejected",
     "expired": "Expired",
     "disputed": "Disputed",
+    # Canonical FindIt lifecycle states
+    "submitted": "Submitted",
+    "matching": "Matching",
+    "possible_match": "Possible Match",
+    "ownership_verification": "Ownership Verification",
+    "recovered": "Recovered",
+    "closed": "Closed",
+    "no_match": "No Match",
+    "under_review": "Under Review",
+    "info_required": "Additional Information Required",
 }
 
 REPORT_TABLES = {"lost": "lost_reports", "found": "found_reports"}

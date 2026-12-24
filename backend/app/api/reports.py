@@ -131,17 +131,13 @@ def list_public_found(
     date_to: str | None = Query(default=None, max_length=40),
     limit: int = Query(default=30, ge=1, le=100),
 ) -> dict:
-    svc = ReportService(get_container(request))
-    return {
-        "items": svc.list_public_found(
-            category=category,
-            q=q,
-            area=area,
-            date_from=date_from,
-            date_to=date_to,
-            limit=limit,
-        )
-    }
+    raise HTTPException(
+        status_code=403,
+        detail=(
+            "Found reports are private and cannot be browsed publicly. "
+            "Submit a lost report to receive privacy-safe match leads."
+        ),
+    )
 
 
 @router.get(

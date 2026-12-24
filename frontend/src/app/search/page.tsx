@@ -19,7 +19,7 @@ interface PublicItem {
 }
 
 export default function SearchPage() {
-  const [kind, setKind] = useState<"lost" | "found">("found");
+  const [kind] = useState<"lost">("lost");
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("");
   const [area, setArea] = useState("");
@@ -79,9 +79,14 @@ export default function SearchPage() {
     <div className="space-y-6">
       <PageHeader
         eyebrow="Public Catalog"
-        title="Search campus items"
-        description="Only admin-approved listings appear here with limited privacy-preserving details. Never reveals reporter identities or private proof."
+        title="Search lost item reports"
+        description="Only approved lost-item reports appear here with privacy-safe summaries. Found-item reports are always kept private and matched automatically against your lost report."
       />
+
+      <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900">
+        Privacy rule: Found-item reports cannot be browsed publicly. To check if someone found
+        your item, submit a Lost Report and review match leads on your Matches page.
+      </div>
 
       <form
         onSubmit={(e) => {
@@ -90,22 +95,6 @@ export default function SearchPage() {
         }}
         className="card space-y-4"
       >
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Report type">
-          <button
-            type="button"
-            onClick={() => setKind("found")}
-            className={kind === "found" ? "btn-primary" : "btn-secondary"}
-          >
-            Found items
-          </button>
-          <button
-            type="button"
-            onClick={() => setKind("lost")}
-            className={kind === "lost" ? "btn-primary" : "btn-secondary"}
-          >
-            Lost items
-          </button>
-        </div>
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-2">

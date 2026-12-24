@@ -319,7 +319,7 @@ def test_full_campus_review_search_claim_decline_approve_handover_history(campus
     assert declined.status_code == 200
     assert declined.json()["status"] == "admin_declined"
     assert declined.json()["report_status"] == "open"
-    assert len(client.get("/api/v1/reports/found/public").json()["items"]) == 1
+    assert client.get("/api/v1/reports/found/public").status_code == 403
 
     # T9: Admin approves claim & records handover -> Returned to Owner/Closed
     approved = client.post(
