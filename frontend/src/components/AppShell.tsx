@@ -105,10 +105,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : null}
 
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <Link
             href="/"
-            className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-slate-900"
+            className="flex shrink-0 items-center gap-2 text-lg font-extrabold tracking-tight text-slate-900"
           >
             <ShieldCheck className="h-6 w-6 text-emerald-700" aria-hidden="true" />
             <span>
@@ -116,14 +116,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
 
-          <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
+          <nav
+            aria-label="Primary navigation"
+            className="hidden min-w-0 flex-wrap items-center justify-center gap-0.5 lg:flex"
+          >
             {NAV_LINKS.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`rounded-lg px-2.5 py-1.5 text-sm font-semibold transition ${
+                  className={`whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold transition ${
                     active
                       ? "bg-emerald-50 text-emerald-800"
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -135,16 +138,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
-          <div className="hidden items-center gap-2 lg:flex">
+          <div className="hidden shrink-0 items-center gap-2 lg:flex">
             <label htmlFor="lang-select-desktop" className="sr-only">
               Language
             </label>
             <select
               id="lang-select-desktop"
-              aria-label="Language"
               value={lang}
               onChange={(e) => handleLanguageChange(e.target.value as SupportedLang)}
-              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700"
+              className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-xs font-semibold text-slate-700"
             >
               {LANG_OPTIONS.map((opt) => (
                 <option key={opt.code} value={opt.code}>
