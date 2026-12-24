@@ -37,7 +37,9 @@ jobs:
       - name: Audit Python dependencies
         run: |
           python -m pip install pip-audit
-          pip-audit -r backend/requirements.txt
+          # Temporary ignore: pillow 13.0.0 is the latest PyPI release with no fix
+          # version published yet for CVE-2026-137940. Remove once patched upstream.
+          pip-audit -r backend/requirements.txt --ignore-vuln CVE-2026-137940
 
   frontend:
     runs-on: ubuntu-latest
