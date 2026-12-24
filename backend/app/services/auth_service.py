@@ -703,6 +703,123 @@ class AuthService:
         )
         return {"phone_verified": True}
 
+    def forgot_password(
+        self,
+        email: str,
+        ip_address: str | None,
+        user_agent: str | None,
+    ) -> dict[str, Any]:
+        """Issue a single-use password reset token without revealing account existence."""
+        clean_email = email.strip().lower()
+        generic_msg = "If an active account exists for that email, password reset instructions have been sent."
+        user = self._c.db.fetchone(
+            "SELECT id, role, status FROM users WHERE email = ?", (clean_email,)
+        )
+        resp: dict[str, Any] = {"message": generic_msg}
+        if not user or user["status"] != "active":
+            return resp
+
+        now = utcnow()
+        now_iso = now.isoformat()
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = sha256_hex(f"pwd_reset:{raw_token}")
+        expires_iso = (now + timedelta(minutes=30)).isoformat()
+
+        # Invalidate any prior unused reset tokens for this user
+        self._c.db.execute(
+            "UPDATE password_reset_tokens SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL",
+            (now_iso, user["id"]),
+        )
+        self._c.db.execute(
+            """
+            INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (str(uuid.uuid4()), user["id"], token_hash, expires_iso, now_iso),
+        )
+        try:
+            self._c.email.send_password_reset_token(clean_email, raw_token)
+        except EmailDeliveryError:
+            pass  # Do not leak account existence via delivery errors
+
+        self._c.audit.log(
+            action="auth.password_reset.requested",
+            resource_type="user",
+            resource_id=user["id"],
+            actor_user_id=user["id"],
+            actor_role=user["role"],
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        if self._c.settings.expose_debug_tokens:
+            resp["debug_reset_token"] = raw_token
+        return resp
+
+    def reset_password(
+        self,
+        token: str,
+        new_password: str,
+        ip_address: str | None,
+        user_agent: str | None,
+    ) -> dict[str, Any]:
+        """Consume a valid password reset token, update Argon2id hash, and revoke sessions."""
+        token_hash = sha256_hex(f"pwd_reset:{token.strip()}")
+        record = self._c.db.fetchone(
+            "SELECT * FROM password_reset_tokens WHERE token_hash = ?",
+            (token_hash,),
+        )
+        if not record or record["consumed_at"] is not None:
+            raise AuthError("Invalid or already used password reset token.", status_code=400)
+        if datetime.fromisoformat(record["expires_at"]) < utcnow():
+            raise AuthError("Password reset token has expired.", status_code=400)
+
+        try:
+            new_hash = self._c.passwords.hash_password(new_password)
+        except ValueError as exc:
+            raise AuthError(str(exc), status_code=400) from exc
+
+        now_iso = utcnow().isoformat()
+        self._c.db.execute(
+            "UPDATE password_reset_tokens SET consumed_at = ? WHERE id = ?",
+            (now_iso, record["id"]),
+        )
+        self._c.db.execute(
+            """
+            UPDATE users
+            SET password_hash = ?, failed_login_attempts = 0, locked_until = NULL, updated_at = ?
+            WHERE id = ?
+            """,
+            (new_hash, now_iso, record["user_id"]),
+        )
+        # Revoke all existing refresh tokens on password reset
+        self._c.db.execute(
+            "UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+            (now_iso, record["user_id"]),
+        )
+        user = self._c.db.fetchone("SELECT role FROM users WHERE id = ?", (record["user_id"],))
+        self._c.audit.log(
+            action="auth.password_reset.completed",
+            resource_type="user",
+            resource_id=record["user_id"],
+            actor_user_id=record["user_id"],
+            actor_role=user["role"] if user else "user",
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        return {
+            "reset": True,
+            "message": "Password updated. Please sign in with your new password.",
+        }
+
+    def set_preferred_language(self, user_id: str, preferred_language: str) -> dict[str, str]:
+        if preferred_language not in {"en", "kn", "hi"}:
+            raise AuthError("Unsupported language. Choose 'en', 'kn', or 'hi'.", status_code=400)
+        self._c.db.execute(
+            "UPDATE users SET preferred_language = ?, updated_at = ? WHERE id = ?",
+            (preferred_language, utcnow().isoformat(), user_id),
+        )
+        return {"preferred_language": preferred_language}
+
     @staticmethod
     def _safe_user_summary(user: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -710,6 +827,7 @@ class AuthService:
             "email": user["email"],
             "full_name": user["full_name"],
             "role": user["role"],
+            "preferred_language": user.get("preferred_language") or "en",
             "email_verified": bool(user["email_verified"]),
             "phone_verified": bool(user["phone_verified"]),
             "totp_enabled": bool(user["totp_enabled"]),

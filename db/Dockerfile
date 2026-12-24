@@ -9,3 +9,4 @@ COPY migrations/002_campus_features.sql /docker-entrypoint-initdb.d/002_campus_f
 COPY migrations/003_public_platform.sql /docker-entrypoint-initdb.d/003_public_platform.sql
 COPY migrations/004_matching_notifications.sql /docker-entrypoint-initdb.d/004_matching_notifications.sql
 COPY migrations/005_report_lifecycle.sql /docker-entrypoint-initdb.d/005_report_lifecycle.sql
+COPY migrations/006_roles_guest_i18n.sql /docker-entrypoint-initdb.d/006_roles_guest_i18n.sql

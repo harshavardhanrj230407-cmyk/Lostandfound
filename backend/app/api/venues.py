@@ -27,6 +27,8 @@ class VenueRegisterRequest(BaseModel):
         "railway_metro",
         "bus_terminal",
         "mall",
+        "hospital",
+        "airport",
         "college",
         "restaurant",
         "hotel",

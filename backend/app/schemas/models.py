@@ -87,6 +87,61 @@ class TOTPVerifyRequest(BaseModel):
     code: str = Field(..., min_length=6, max_length=10)
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: str) -> str:
+        e = v.strip().lower()
+        if "@" not in e or "." not in e.split("@")[-1]:
+            raise ValueError("Invalid email address.")
+        return e
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(..., min_length=16, max_length=256)
+    new_password: str = Field(..., min_length=10, max_length=128)
+
+
+class LanguagePreferenceRequest(BaseModel):
+    preferred_language: Literal["en", "kn", "hi"]
+
+
+class GuestFoundReportCreate(BaseModel):
+    contact_email: str = Field(..., min_length=5, max_length=254)
+    contact_phone: str | None = Field(default=None, max_length=24)
+    category: ItemCategory
+    description: str = Field(..., min_length=10, max_length=1500)
+    color: str | None = Field(default=None, max_length=60)
+    brand: str | None = Field(default=None, max_length=80)
+    distinguishing_marks: str | None = Field(default=None, max_length=300)
+    found_at: datetime
+    latitude: float = Field(..., ge=-90.0, le=90.0)
+    longitude: float = Field(..., ge=-180.0, le=180.0)
+    approx_area_name: str = Field(..., min_length=2, max_length=120)
+    landmark: str | None = Field(default=None, max_length=120)
+    city: str = Field(default="Bengaluru", max_length=80)
+    state: str = Field(default="Karnataka", max_length=80)
+    country: str = Field(default="India", max_length=80)
+    held_at_type: HeldAtType = "finder"
+    held_at_details: str | None = Field(default=None, max_length=300)
+    captcha_token: str = Field(..., min_length=1, max_length=2048)
+
+    @field_validator("contact_email")
+    @classmethod
+    def validate_contact_email(cls, v: str) -> str:
+        e = v.strip().lower()
+        if "@" not in e or "." not in e.split("@")[-1]:
+            raise ValueError("Invalid email address.")
+        return e
+
+
+class GuestFoundVerifyRequest(BaseModel):
+    reference_code: str = Field(..., min_length=6, max_length=40)
+    otp_code: str = Field(..., min_length=6, max_length=12)
+
+
 class ProfileUpdateRequest(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=120)
     phone: str | None = Field(default=None, max_length=24)

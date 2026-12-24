@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import secrets
+import uuid
+from datetime import datetime, timedelta
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -23,9 +27,14 @@ from app.api.dependencies import (
     get_current_user,
     require_csrf,
 )
+from app.core.captcha import CaptchaVerificationError
+from app.core.email import EmailDeliveryError
+from app.core.security import sha256_hex, utcnow
 from app.schemas.models import (
     FoundReportCreate,
     FoundReportUpdate,
+    GuestFoundReportCreate,
+    GuestFoundVerifyRequest,
     LostReportCreate,
     LostReportUpdate,
 )
@@ -260,3 +269,181 @@ def fetch_private_media(
     return Response(
         content=data, media_type=mime_type, headers={"X-Content-Type-Options": "nosniff"}
     )
+
+
+@router.post(
+    "/reports/found/guest",
+    status_code=201,
+    dependencies=[Depends(enforce_rate_limit("reports.guest_found", 10, 3600))],
+)
+def create_guest_found_report(payload: GuestFoundReportCreate, request: Request) -> dict:
+    """Allow unauthenticated guests to report a found item privately with OTP contact verification."""
+    container = get_container(request)
+    ip_address = get_client_ip(request)
+    try:
+        container.captcha.verify(payload.captcha_token, ip_address)
+    except CaptchaVerificationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    report_id = str(uuid.uuid4())
+    reference_code = f"FND-G-{secrets.token_hex(4).upper()}"
+    otp_code = "".join(str(secrets.randbelow(10)) for _ in range(6))
+    now = utcnow()
+    now_iso = now.isoformat()
+    expires_iso = (now + timedelta(minutes=15)).isoformat()
+
+    email_clean = payload.contact_email.strip().lower()
+    email_enc = container.crypto.encrypt_column_text(
+        email_clean, aad=f"guest_found:email:{report_id}"
+    )
+    email_hmac = container.crypto.blind_index(email_clean)
+
+    phone_ct = phone_iv = phone_tag = None
+    if payload.contact_phone and payload.contact_phone.strip():
+        p_enc = container.crypto.encrypt_column_text(
+            payload.contact_phone.strip(), aad=f"guest_found:phone:{report_id}"
+        )
+        phone_ct, phone_iv, phone_tag = p_enc.ciphertext, p_enc.iv, p_enc.auth_tag
+
+    held_ct = held_iv = held_tag = None
+    if payload.held_at_details and payload.held_at_details.strip():
+        h_enc = container.crypto.encrypt_column_text(
+            payload.held_at_details.strip(), aad=f"guest_found:held:{report_id}"
+        )
+        held_ct, held_iv, held_tag = h_enc.ciphertext, h_enc.iv, h_enc.auth_tag
+
+    try:
+        container.email.send_guest_found_otp(email_clean, otp_code, reference_code)
+    except EmailDeliveryError as exc:
+        raise HTTPException(
+            status_code=503, detail="Verification email could not be sent. Please retry later."
+        ) from exc
+
+    container.db.execute(
+        """
+        INSERT INTO guest_found_reports (
+            id, reference_code, category, description, color, brand, distinguishing_marks,
+            found_at, latitude, longitude, approx_area_name, landmark, city, state, country,
+            held_at_type, held_at_details_ciphertext, held_at_details_iv, held_at_details_tag,
+            contact_email_ciphertext, contact_email_iv, contact_email_tag, contact_email_hmac,
+            contact_phone_ciphertext, contact_phone_iv, contact_phone_tag,
+            contact_otp_hash, contact_otp_attempts, contact_otp_expires_at,
+            status, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'pending_verification', ?, ?)
+        """,
+        (
+            report_id,
+            reference_code,
+            payload.category,
+            payload.description.strip(),
+            payload.color,
+            payload.brand,
+            payload.distinguishing_marks,
+            payload.found_at.isoformat(),
+            payload.latitude,
+            payload.longitude,
+            payload.approx_area_name.strip(),
+            payload.landmark,
+            payload.city.strip(),
+            payload.state.strip(),
+            payload.country.strip(),
+            payload.held_at_type,
+            held_ct,
+            held_iv,
+            held_tag,
+            email_enc.ciphertext,
+            email_enc.iv,
+            email_enc.auth_tag,
+            email_hmac,
+            phone_ct,
+            phone_iv,
+            phone_tag,
+            sha256_hex(f"guest_found:{report_id}:{otp_code}"),
+            expires_iso,
+            now_iso,
+            now_iso,
+        ),
+    )
+    container.audit.log(
+        action="report.guest_found.created",
+        resource_type="guest_found_report",
+        resource_id=report_id,
+        actor_user_id=None,
+        actor_role="guest",
+        ip_address=ip_address,
+        user_agent=request.headers.get("User-Agent"),
+        metadata={"reference_code": reference_code, "category": payload.category},
+    )
+    resp: dict = {
+        "id": report_id,
+        "reference_code": reference_code,
+        "status": "pending_verification",
+        "message": (
+            "Guest found report received privately. Enter the 6-digit code sent to your email "
+            "to verify contact details."
+        ),
+    }
+    if container.settings.expose_debug_tokens:
+        resp["debug_guest_otp"] = otp_code
+    return resp
+
+
+@router.post(
+    "/reports/found/guest/verify",
+    dependencies=[Depends(enforce_rate_limit("reports.guest_verify", 15, 300))],
+)
+def verify_guest_found_report(payload: GuestFoundVerifyRequest, request: Request) -> dict:
+    """Verify contact OTP for a guest found report and mark it submitted (strictly private)."""
+    container = get_container(request)
+    ref = payload.reference_code.strip().upper()
+    row = container.db.fetchone(
+        "SELECT * FROM guest_found_reports WHERE reference_code = ?",
+        (ref,),
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Guest found report not found.")
+    if row["contact_verified_at"] is not None:
+        return {
+            "reference_code": ref,
+            "verified": True,
+            "status": row["status"],
+            "message": "Contact already verified.",
+        }
+    if row["contact_otp_attempts"] >= 5:
+        raise HTTPException(status_code=429, detail="Too many failed verification attempts.")
+    if datetime.fromisoformat(row["contact_otp_expires_at"]) < utcnow():
+        raise HTTPException(status_code=400, detail="Verification code has expired.")
+    expected = sha256_hex(f"guest_found:{row['id']}:{payload.otp_code.strip()}")
+    if not secrets.compare_digest(expected, row["contact_otp_hash"]):
+        container.db.execute(
+            "UPDATE guest_found_reports SET contact_otp_attempts = contact_otp_attempts + 1 WHERE id = ?",
+            (row["id"],),
+        )
+        raise HTTPException(status_code=400, detail="Invalid verification code.")
+
+    now_iso = utcnow().isoformat()
+    container.db.execute(
+        """
+        UPDATE guest_found_reports
+        SET contact_verified_at = ?, status = 'submitted', updated_at = ?
+        WHERE id = ?
+        """,
+        (now_iso, now_iso, row["id"]),
+    )
+    container.audit.log(
+        action="report.guest_found.verified",
+        resource_type="guest_found_report",
+        resource_id=row["id"],
+        actor_user_id=None,
+        actor_role="guest",
+        ip_address=get_client_ip(request),
+        metadata={"reference_code": ref},
+    )
+    return {
+        "reference_code": ref,
+        "verified": True,
+        "status": "submitted",
+        "message": (
+            "Contact verified. Your found report is stored privately for authorised matching only."
+        ),
+    }

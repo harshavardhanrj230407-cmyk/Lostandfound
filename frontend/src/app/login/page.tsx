@@ -119,6 +119,12 @@ export default function LoginPage() {
         </button>
 
         <p className="text-center text-xs text-slate-600">
+          <Link href="/forgot-password" className="font-semibold text-emerald-700 hover:underline">
+            Forgot password?
+          </Link>
+        </p>
+
+        <p className="text-center text-xs text-slate-600">
           New to FindIt?{" "}
           <Link href="/signup" className="font-semibold text-emerald-700 hover:underline">
             Create an account

@@ -30,6 +30,8 @@ VENUE_TYPES = {
     "railway_metro",
     "bus_terminal",
     "mall",
+    "hospital",
+    "airport",
     "college",
     "restaurant",
     "hotel",

@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS users (
     email_verified INTEGER NOT NULL DEFAULT 0,
     password_hash TEXT NOT NULL,
     full_name TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'venue', 'moderator', 'admin')),
+    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'venue', 'police', 'moderator', 'admin')),
+    preferred_language TEXT NOT NULL DEFAULT 'en' CHECK (preferred_language IN ('en', 'kn', 'hi')),
 
     phone_ciphertext BLOB,
     phone_iv BLOB,
@@ -92,6 +93,56 @@ CREATE TABLE IF NOT EXISTS otp_challenges (
 );
 CREATE INDEX IF NOT EXISTS idx_otp_user ON otp_challenges (user_id, channel, created_at);
 
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TEXT NOT NULL,
+    consumed_at TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pwd_reset_user ON password_reset_tokens (user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS guest_found_reports (
+    id TEXT PRIMARY KEY,
+    reference_code TEXT NOT NULL UNIQUE,
+    category TEXT NOT NULL CHECK (category IN ('phone', 'wallet', 'keys', 'bag', 'documents', 'jewelry', 'pets', 'other')),
+    description TEXT NOT NULL,
+    color TEXT,
+    brand TEXT,
+    distinguishing_marks TEXT,
+    found_at TEXT NOT NULL,
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    approx_area_name TEXT NOT NULL,
+    landmark TEXT,
+    city TEXT NOT NULL DEFAULT 'Bengaluru',
+    state TEXT NOT NULL DEFAULT 'Karnataka',
+    country TEXT NOT NULL DEFAULT 'India',
+    held_at_type TEXT NOT NULL CHECK (held_at_type IN ('finder', 'police_station', 'security_desk', 'dropoff_partner')),
+    held_at_details_ciphertext BLOB,
+    held_at_details_iv BLOB,
+    held_at_details_tag BLOB,
+    contact_email_ciphertext BLOB NOT NULL,
+    contact_email_iv BLOB NOT NULL,
+    contact_email_tag BLOB NOT NULL,
+    contact_email_hmac TEXT NOT NULL,
+    contact_phone_ciphertext BLOB,
+    contact_phone_iv BLOB,
+    contact_phone_tag BLOB,
+    contact_otp_hash TEXT NOT NULL,
+    contact_otp_attempts INTEGER NOT NULL DEFAULT 0,
+    contact_otp_expires_at TEXT NOT NULL,
+    contact_verified_at TEXT,
+    status TEXT NOT NULL DEFAULT 'pending_verification' CHECK (status IN (
+        'pending_verification', 'submitted', 'under_review', 'closed'
+    )),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_guest_found_status ON guest_found_reports (status, category);
+CREATE INDEX IF NOT EXISTS idx_guest_found_email_hmac ON guest_found_reports (contact_email_hmac);
+
 CREATE TABLE IF NOT EXISTS categories (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
@@ -135,8 +186,8 @@ CREATE TABLE IF NOT EXISTS venues (
     owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     legal_name TEXT NOT NULL,
     venue_type TEXT NOT NULL CHECK (venue_type IN (
-        'railway_metro', 'bus_terminal', 'mall', 'college', 'restaurant',
-        'hotel', 'office', 'event_organiser', 'other'
+        'railway_metro', 'bus_terminal', 'mall', 'hospital', 'airport',
+        'college', 'restaurant', 'hotel', 'office', 'event_organiser', 'other'
     )),
     address TEXT NOT NULL,
     country TEXT NOT NULL DEFAULT 'India',
@@ -576,8 +627,17 @@ class Database:
             self._sqlite_conn.executescript(SQLITE_SCHEMA)
             self._sqlite_conn.commit()
             self._apply_sqlite_public_platform_columns()
+            self._apply_sqlite_m2_columns()
             self._seed_default_campus_metadata()
             self._seed_public_platform_metadata()
+
+    def _apply_sqlite_m2_columns(self) -> None:
+        """Idempotently add Step 2 columns to existing SQLite databases."""
+        existing_users = {row["name"] for row in self.fetchall("PRAGMA table_info(users)")}
+        if "preferred_language" not in existing_users:
+            self.execute(
+                "ALTER TABLE users ADD COLUMN preferred_language TEXT NOT NULL DEFAULT 'en'"
+            )
 
     def _apply_sqlite_public_platform_columns(self) -> None:
         """Idempotently add Phase 1 city/locality/landmark/venue columns to existing SQLite DBs."""

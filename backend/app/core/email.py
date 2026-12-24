@@ -41,7 +41,44 @@ class EmailSender:
         message["From"] = self._sender
         message["To"] = recipient
         message.set_content(f"Your FindIt verification code is {code}. It expires in 15 minutes.")
+        self._deliver(message)
 
+    def send_password_reset_token(self, recipient: str, token: str) -> None:
+        if self._provider == "dev":
+            return
+        if self._provider != "smtp" or not self._smtp_host:
+            raise EmailDeliveryError("Email provider is not configured.")
+
+        message = EmailMessage()
+        message["Subject"] = "FindIt password reset"
+        message["From"] = self._sender
+        message["To"] = recipient
+        message.set_content(
+            "A password reset was requested for your FindIt account.\n"
+            f"Reset token: {token}\n"
+            "This token expires in 30 minutes. If you did not request this, ignore this email."
+        )
+        self._deliver(message)
+
+    def send_guest_found_otp(self, recipient: str, code: str, reference_code: str) -> None:
+        if self._provider == "dev":
+            return
+        if self._provider != "smtp" or not self._smtp_host:
+            raise EmailDeliveryError("Email provider is not configured.")
+
+        message = EmailMessage()
+        message["Subject"] = f"FindIt guest report verification ({reference_code})"
+        message["From"] = self._sender
+        message["To"] = recipient
+        message.set_content(
+            f"Your verification code for guest found report {reference_code} is {code}. "
+            "It expires in 15 minutes."
+        )
+        self._deliver(message)
+
+    def _deliver(self, message: EmailMessage) -> None:
+        if not self._smtp_host:
+            raise EmailDeliveryError("Email provider is not configured.")
         try:
             with smtplib.SMTP(self._smtp_host, self._smtp_port, timeout=10) as client:
                 if self._smtp_starttls:

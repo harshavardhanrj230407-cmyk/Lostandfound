@@ -15,10 +15,13 @@ from app.api.dependencies import (
     require_csrf,
 )
 from app.schemas.models import (
+    ForgotPasswordRequest,
+    LanguagePreferenceRequest,
     LoginRequest,
     PhoneOTPRequest,
     PhoneOTPVerifyRequest,
     ResendVerificationEmailRequest,
+    ResetPasswordRequest,
     SignupRequest,
     TOTPVerifyRequest,
     VerifyEmailRequest,
@@ -345,5 +348,49 @@ def verify_phone_otp(
     svc = AuthService(get_container(request))
     try:
         return svc.verify_phone_otp(actor.user_id, payload.otp_code)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.post(
+    "/forgot-password",
+    dependencies=[Depends(enforce_rate_limit("auth.forgot_password", 5, 300))],
+)
+def forgot_password(payload: ForgotPasswordRequest, request: Request) -> dict:
+    svc = AuthService(get_container(request))
+    return svc.forgot_password(
+        email=payload.email,
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("User-Agent"),
+    )
+
+
+@router.post(
+    "/reset-password",
+    dependencies=[Depends(enforce_rate_limit("auth.reset_password", 10, 300))],
+)
+def reset_password(payload: ResetPasswordRequest, request: Request) -> dict:
+    svc = AuthService(get_container(request))
+    try:
+        return svc.reset_password(
+            token=payload.token,
+            new_password=payload.new_password,
+            ip_address=get_client_ip(request),
+            user_agent=request.headers.get("User-Agent"),
+        )
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.patch(
+    "/language",
+    dependencies=[Depends(enforce_rate_limit("auth.language", 30, 60))],
+)
+def update_language(
+    payload: LanguagePreferenceRequest, request: Request, actor: Actor = Depends(require_csrf)
+) -> dict:
+    svc = AuthService(get_container(request))
+    try:
+        return svc.set_preferred_language(actor.user_id, payload.preferred_language)
     except AuthError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
