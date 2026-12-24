@@ -93,7 +93,7 @@ def list_localities(
 @router.get("/search/nearby", dependencies=[Depends(enforce_rate_limit("platform.nearby", 60, 60))])
 def search_nearby(
     request: Request,
-    report_type: str = Query(default="found"),
+    report_type: str = Query(default="lost"),
     lat: float | None = Query(default=None, ge=-90.0, le=90.0),
     lng: float | None = Query(default=None, ge=-180.0, le=180.0),
     radius_km: float = Query(default=10.0, ge=0.5, le=100.0),
@@ -105,6 +105,14 @@ def search_nearby(
     date_to: str | None = Query(default=None, max_length=40),
     limit: int = Query(default=40, ge=1, le=100),
 ) -> dict:
+    if report_type.strip().lower() == "found":
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Found reports are private and cannot be browsed publicly. "
+                "Submit a lost report to receive privacy-safe match leads."
+            ),
+        )
     svc = VenueService(get_container(request))
     try:
         items = svc.search_nearby(

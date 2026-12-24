@@ -350,7 +350,6 @@ test.describe("FindIt KSIT Campus E2E (T1-T10)", () => {
     const today = new Date().toISOString().slice(0, 10);
     await page.goto("/search");
     await assertNoHorizontalOverflow(page);
-    await page.getByRole("button", { name: "Lost items" }).click();
     await page.locator("#search-q").fill("Calculator");
     await page.locator("#search-cat").selectOption("other");
     await page.locator("#search-area").selectOption("Library");

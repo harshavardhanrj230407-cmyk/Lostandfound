@@ -305,13 +305,12 @@ def test_lost_found_reports_encryption_exif_masking_malware_and_idor(app_ctx):
     found_resp.json()["id"]
     assert "MG Road" in found_resp.json()["public_summary"]
 
-    # Public listings NEVER leak private proof, exact address, inspection notes, or user_id
-    pub_found = client.get("/api/v1/reports/found/public").json()["items"]
-    assert len(pub_found) == 1
-    serialized = str(pub_found[0])
-    assert "Security Counter" not in serialized
-    assert "puppy" not in serialized
-    assert "user_id" not in pub_found[0]
+    # Rule 2: Found reports are strictly private and NEVER exposed via public browsing
+    pub_found_res = client.get("/api/v1/reports/found/public")
+    assert pub_found_res.status_code == 403
+    assert "Security Counter" not in pub_found_res.text
+    assert "puppy" not in pub_found_res.text
+    assert "user_id" not in pub_found_res.text
 
     # IDOR tests: Bob cannot read Alice's lost report detail or edit it
     assert client.get(f"/api/v1/reports/lost/{lost_id}", headers=bob["headers"]).status_code == 403
