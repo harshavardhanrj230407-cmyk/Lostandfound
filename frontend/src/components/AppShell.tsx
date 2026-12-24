@@ -5,20 +5,27 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Menu, ShieldCheck, X } from "lucide-react";
 import { apiRequest, UserSummary } from "@/lib/api";
+import {
+  getStoredLanguage,
+  LANG_OPTIONS,
+  setStoredLanguage,
+  SupportedLang,
+  t,
+} from "@/lib/i18n";
 
 const NAV_LINKS = [
-  { href: "/search", label: "Search" },
-  { href: "/venues", label: "Venues" },
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/report-lost", label: "Report Lost" },
-  { href: "/report-found", label: "Report Found" },
-  { href: "/matches", label: "Matches" },
-  { href: "/notifications", label: "Alerts" },
-  { href: "/verification", label: "Claim" },
-  { href: "/chat", label: "Chat" },
-  { href: "/handover", label: "Handover" },
-  { href: "/profile", label: "Profile" },
-  { href: "/admin", label: "Admin" },
+  { href: "/search", key: "nav.search" },
+  { href: "/venues", key: "nav.venues" },
+  { href: "/dashboard", key: "nav.dashboard" },
+  { href: "/report-lost", key: "nav.reportLost" },
+  { href: "/report-found", key: "nav.reportFound" },
+  { href: "/matches", key: "nav.matches" },
+  { href: "/notifications", key: "nav.notifications" },
+  { href: "/verification", key: "nav.claim" },
+  { href: "/chat", key: "nav.chat" },
+  { href: "/handover", key: "nav.handover" },
+  { href: "/profile", key: "nav.profile" },
+  { href: "/admin", key: "nav.admin" },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -26,12 +33,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [user, setUser] = useState<UserSummary | null>(null);
+  const [lang, setLang] = useState<SupportedLang>("en");
+
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => {
+      setLang(getStoredLanguage());
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, []);
 
   useEffect(() => {
     let active = true;
     apiRequest<UserSummary>("/api/v1/auth/me")
       .then((u) => {
-        if (active) setUser(u);
+        if (active) {
+          setUser(u);
+          if (u.preferred_language && (u.preferred_language === "en" || u.preferred_language === "kn" || u.preferred_language === "hi")) {
+            setLang(u.preferred_language);
+            setStoredLanguage(u.preferred_language);
+          }
+        }
       })
       .catch(() => {
         if (active) setUser(null);
@@ -40,6 +61,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       active = false;
     };
   }, [pathname]);
+
+  function handleLanguageChange(nextLang: SupportedLang) {
+    setLang(nextLang);
+    setStoredLanguage(nextLang);
+    if (user) {
+      apiRequest("/api/v1/auth/language", {
+        method: "PATCH",
+        body: JSON.stringify({ preferred_language: nextLang }),
+      }).catch(() => {
+        // ignore network error; local preference already saved
+      });
+    }
+  }
 
   async function handleLogout() {
     try {
@@ -71,10 +105,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : null}
 
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <Link
             href="/"
-            className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-slate-900"
+            className="flex shrink-0 items-center gap-2 text-lg font-extrabold tracking-tight text-slate-900"
           >
             <ShieldCheck className="h-6 w-6 text-emerald-700" aria-hidden="true" />
             <span>
@@ -82,26 +116,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
 
-          <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
+          <nav
+            aria-label="Primary navigation"
+            className="hidden min-w-0 flex-wrap items-center justify-center gap-0.5 lg:flex"
+          >
             {NAV_LINKS.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`rounded-lg px-2.5 py-1.5 text-sm font-semibold transition ${
+                  className={`whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold transition ${
                     active
                       ? "bg-emerald-50 text-emerald-800"
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                   }`}
                 >
-                  {item.label}
+                  {t(lang, item.key)}
                 </Link>
               );
             })}
           </nav>
 
-          <div className="hidden items-center gap-2 lg:flex">
+          <div className="hidden shrink-0 items-center gap-2 lg:flex">
+            <label htmlFor="lang-select-desktop" className="sr-only">
+              Language
+            </label>
+            <select
+              id="lang-select-desktop"
+              value={lang}
+              onChange={(e) => handleLanguageChange(e.target.value as SupportedLang)}
+              className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-xs font-semibold text-slate-700"
+            >
+              {LANG_OPTIONS.map((opt) => (
+                <option key={opt.code} value={opt.code}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
             {user ? (
               <>
                 <span className="text-xs font-medium text-slate-600">{user.full_name}</span>
@@ -110,7 +162,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   onClick={handleLogout}
                   className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  Sign out
+                  {t(lang, "auth.signOut")}
                 </button>
               </>
             ) : (
@@ -119,13 +171,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   href="/login"
                   className="rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-100"
                 >
-                  Sign in
+                  {t(lang, "auth.signIn")}
                 </Link>
                 <Link
                   href="/signup"
                   className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-800"
                 >
-                  Sign up
+                  {t(lang, "auth.signUp")}
                 </Link>
               </>
             )}
@@ -159,9 +211,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       : "text-slate-700 hover:bg-slate-100"
                   }`}
                 >
-                  {item.label}
+                  {t(lang, item.key)}
                 </Link>
               ))}
+            </div>
+            <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
+              <label htmlFor="lang-select-mobile" className="text-xs font-semibold text-slate-600">
+                Language:
+              </label>
+              <select
+                id="lang-select-mobile"
+                value={lang}
+                onChange={(e) => handleLanguageChange(e.target.value as SupportedLang)}
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700"
+              >
+                {LANG_OPTIONS.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="mt-3 flex gap-2 border-t border-slate-100 pt-3">
               {user ? (
@@ -170,7 +239,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   onClick={handleLogout}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700"
                 >
-                  Sign out ({user.full_name})
+                  {t(lang, "auth.signOut")} ({user.full_name})
                 </button>
               ) : (
                 <>
@@ -179,14 +248,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     onClick={() => setMenuOpen(false)}
                     className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-center text-sm font-semibold text-slate-700"
                   >
-                    Sign in
+                    {t(lang, "auth.signIn")}
                   </Link>
                   <Link
                     href="/signup"
                     onClick={() => setMenuOpen(false)}
                     className="flex-1 rounded-lg bg-emerald-700 px-3 py-2 text-center text-sm font-semibold text-white"
                   >
-                    Sign up
+                    {t(lang, "auth.signUp")}
                   </Link>
                 </>
               )}

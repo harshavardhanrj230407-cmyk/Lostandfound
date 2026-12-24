@@ -103,7 +103,8 @@ export interface UserSummary {
   id: string;
   email: string;
   full_name: string;
-  role: "user" | "moderator" | "admin";
+  role: "user" | "venue" | "police" | "moderator" | "admin";
+  preferred_language?: "en" | "kn" | "hi";
   email_verified: boolean;
   phone_verified: boolean;
   totp_enabled: boolean;

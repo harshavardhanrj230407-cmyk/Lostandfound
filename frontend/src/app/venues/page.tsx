@@ -25,6 +25,8 @@ interface LocalityOption {
 const VENUE_TYPES = [
   { value: "railway_metro", label: "Railway / Metro station" },
   { value: "bus_terminal", label: "Bus terminal" },
+  { value: "airport", label: "Airport" },
+  { value: "hospital", label: "Hospital" },
   { value: "mall", label: "Shopping mall" },
   { value: "college", label: "College / University" },
   { value: "restaurant", label: "Restaurant / Cafe" },
