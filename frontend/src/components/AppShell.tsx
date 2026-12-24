@@ -136,6 +136,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </Link>
               );
             })}
+            {user && (user.role === "police" || user.role === "admin") ? (
+              <Link
+                href="/police"
+                className={`whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold transition ${
+                  pathname.startsWith("/police")
+                    ? "bg-emerald-50 text-emerald-800"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                PoliceLink
+              </Link>
+            ) : null}
           </nav>
 
           <div className="hidden shrink-0 items-center gap-2 lg:flex">

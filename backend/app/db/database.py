@@ -571,6 +571,70 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications (user_id, read_at, created_at);
 
+CREATE TABLE IF NOT EXISTS police_jurisdictions (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    station_code TEXT NOT NULL UNIQUE,
+    city TEXT NOT NULL DEFAULT 'Bengaluru',
+    state TEXT NOT NULL DEFAULT 'Karnataka',
+    country TEXT NOT NULL DEFAULT 'India',
+    locality_id TEXT REFERENCES localities(id) ON DELETE SET NULL,
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    radius_km REAL NOT NULL DEFAULT 10.0,
+    contact_email TEXT NOT NULL,
+    api_mode TEXT NOT NULL DEFAULT 'manual_fallback' CHECK (api_mode IN ('manual_fallback', 'webhook_api')),
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_police_juris_city ON police_jurisdictions (city, is_active);
+
+CREATE TABLE IF NOT EXISTS police_officers (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    jurisdiction_id TEXT NOT NULL REFERENCES police_jurisdictions(id) ON DELETE RESTRICT,
+    badge_ref TEXT NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_police_officers_juris ON police_officers (jurisdiction_id, is_active);
+
+CREATE TABLE IF NOT EXISTS police_routings (
+    id TEXT PRIMARY KEY,
+    lost_report_id TEXT NOT NULL UNIQUE REFERENCES lost_reports(id) ON DELETE CASCADE,
+    jurisdiction_id TEXT NOT NULL REFERENCES police_jurisdictions(id) ON DELETE RESTRICT,
+    routing_ref TEXT NOT NULL UNIQUE,
+    transmission_mode TEXT NOT NULL DEFAULT 'manual_fallback' CHECK (transmission_mode IN ('manual_fallback', 'webhook_api')),
+    status TEXT NOT NULL DEFAULT 'pending_manual_submission' CHECK (status IN (
+        'queued', 'pending_manual_submission', 'transmitted', 'delivery_failed',
+        'acknowledged', 'under_review', 'info_required', 'closed'
+    )),
+    delivery_attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    acknowledged_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    acknowledged_at TEXT,
+    official_case_ref TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_police_routings_juris ON police_routings (jurisdiction_id, status);
+CREATE INDEX IF NOT EXISTS idx_police_routings_status ON police_routings (status, created_at);
+
+CREATE TABLE IF NOT EXISTS police_routing_events (
+    id TEXT PRIMARY KEY,
+    routing_id TEXT NOT NULL REFERENCES police_routings(id) ON DELETE CASCADE,
+    from_status TEXT,
+    to_status TEXT NOT NULL,
+    actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    actor_role TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_police_events_routing ON police_routing_events (routing_id, created_at);
+
 CREATE TABLE IF NOT EXISTS audit_logs (
     id TEXT PRIMARY KEY,
     actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
@@ -630,6 +694,66 @@ class Database:
             self._apply_sqlite_m2_columns()
             self._seed_default_campus_metadata()
             self._seed_public_platform_metadata()
+            self._seed_demo_police_jurisdictions()
+
+    def _seed_demo_police_jurisdictions(self) -> None:
+        """Seed demo/placeholder Bengaluru police jurisdictions (no real personal data)."""
+        from datetime import UTC, datetime
+
+        now_iso = datetime.now(UTC).isoformat()
+        stations = [
+            (
+                "blr-jayanagar-ps",
+                "Jayanagar Demo Police Desk",
+                "BLR-DEMO-JAY",
+                "blr-jayanagar",
+                12.9250,
+                77.5938,
+                8.0,
+                "jayanagar.ps@example.test",
+            ),
+            (
+                "blr-koramangala-ps",
+                "Koramangala Demo Police Desk",
+                "BLR-DEMO-KOR",
+                "blr-koramangala",
+                12.9352,
+                77.6245,
+                8.0,
+                "koramangala.ps@example.test",
+            ),
+            (
+                "blr-indiranagar-ps",
+                "Indiranagar Demo Police Desk",
+                "BLR-DEMO-IND",
+                "blr-indiranagar",
+                12.9784,
+                77.6408,
+                10.0,
+                "indiranagar.ps@example.test",
+            ),
+            (
+                "blr-central-ps",
+                "Bengaluru Central Demo Police Desk",
+                "BLR-DEMO-CEN",
+                "blr-majestic",
+                12.9767,
+                77.5713,
+                25.0,
+                "central.ps@example.test",
+            ),
+        ]
+        for jid, name, code, loc_id, lat, lng, radius, email in stations:
+            self.execute(
+                """
+                INSERT OR IGNORE INTO police_jurisdictions (
+                    id, name, station_code, city, state, country, locality_id,
+                    latitude, longitude, radius_km, contact_email, api_mode, is_active,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, 'Bengaluru', 'Karnataka', 'India', ?, ?, ?, ?, ?, 'manual_fallback', 1, ?, ?)
+                """,
+                (jid, name, code, loc_id, lat, lng, radius, email, now_iso, now_iso),
+            )
 
     def _apply_sqlite_m2_columns(self) -> None:
         """Idempotently add Step 2 columns to existing SQLite databases."""

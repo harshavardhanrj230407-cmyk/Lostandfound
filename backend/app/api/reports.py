@@ -38,6 +38,7 @@ from app.schemas.models import (
     LostReportCreate,
     LostReportUpdate,
 )
+from app.services.policelink_service import PoliceLinkService
 from app.services.report_service import ReportError, ReportService
 
 router = APIRouter(prefix="/api/v1", tags=["reports"])
@@ -63,6 +64,24 @@ def create_lost_report(
         )
     except ReportError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+    # Rule 3 (PoliceLink): every valid Lost Report gets a traceable police-routing record
+    pl_res = PoliceLinkService(container).route_lost_report(
+        lost_report_id=res["id"],
+        lat=payload.latitude,
+        lng=payload.longitude,
+        city="Bengaluru",
+        actor_user_id=actor.user_id,
+        actor_role=actor.role,
+        ip_address=get_client_ip(request),
+    )
+    res["police_routing"] = {
+        "routing_ref": pl_res["routing_ref"],
+        "status": pl_res["status"],
+        "jurisdiction_name": pl_res["jurisdiction_name"],
+        "transmission_mode": pl_res["transmission_mode"],
+        "officially_acknowledged": pl_res["officially_acknowledged"],
+    }
 
     # Phase 2 hook: run matching job automatically when service is available
     if hasattr(request.app.state, "on_report_changed"):
