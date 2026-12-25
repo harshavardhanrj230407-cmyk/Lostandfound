@@ -700,6 +700,17 @@ CREATE TABLE IF NOT EXISTS audit_checkpoints (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS rag_retrieval_logs (
+    id TEXT PRIMARY KEY,
+    actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    actor_role TEXT NOT NULL,
+    redacted_query TEXT NOT NULL,
+    retrieved_doc_ids TEXT NOT NULL DEFAULT '',
+    injection_blocked INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rag_logs_created ON rag_retrieval_logs (created_at);
+
 CREATE TABLE IF NOT EXISTS audit_logs (
     id TEXT PRIMARY KEY,
     actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
