@@ -13,6 +13,7 @@ from app.api.matches import router as matches_router
 from app.api.pilot import router as pilot_router
 from app.api.policelink import router as policelink_router
 from app.api.reports import router as reports_router
+from app.api.safecustody import router as safecustody_router
 from app.api.trust import router as trust_router
 from app.api.venues import router as venues_router
 from app.core.config import Settings, get_settings
@@ -60,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(trust_router)
     app.include_router(pilot_router)
     app.include_router(policelink_router)
+    app.include_router(safecustody_router)
 
     @app.get("/health", tags=["system"])
     def health() -> dict[str, str]:
