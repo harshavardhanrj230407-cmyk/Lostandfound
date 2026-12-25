@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from app.core.container import AppContainer
-from app.core.security import utcnow
+from app.core.security import is_valid_uuid, utcnow
 
 
 class AdminError(Exception):
@@ -389,6 +389,8 @@ class AdminRetentionService:
         admin_id: str,
         ip_address: str | None,
     ) -> dict[str, Any]:
+        if not is_valid_uuid(match_id):
+            raise AdminError("Match not found.", status_code=404)
         m = self._c.db.fetchone("SELECT * FROM matches WHERE id = ?", (match_id,))
         if not m:
             raise AdminError("Match not found.", status_code=404)

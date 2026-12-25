@@ -21,7 +21,7 @@ from typing import Any
 
 from app.core.captcha import CaptchaVerificationError
 from app.core.container import AppContainer
-from app.core.security import utcnow
+from app.core.security import is_valid_uuid, utcnow
 from app.schemas.models import ClaimAnswerItem
 from app.services.campus_service import CampusService, status_label
 from app.services.embeddings import cosine_similarity, normalize_tokens
@@ -339,6 +339,8 @@ class VerificationService:
                 )
 
     def get_claim(self, claim_id: str, actor_user_id: str, actor_role: str) -> dict[str, Any]:
+        if not is_valid_uuid(claim_id):
+            raise VerificationError("Claim not found.", status_code=404)
         claim = self._c.db.fetchone("SELECT * FROM claims WHERE id = ?", (claim_id,))
         if not claim:
             raise VerificationError("Claim not found.", status_code=404)
@@ -436,6 +438,8 @@ class VerificationService:
         answers: list[ClaimAnswerItem],
         ip_address: str | None,
     ) -> dict[str, Any]:
+        if not is_valid_uuid(claim_id):
+            raise VerificationError("Claim not found.", status_code=404)
         claim = self._c.db.fetchone("SELECT * FROM claims WHERE id = ?", (claim_id,))
         if not claim:
             raise VerificationError("Claim not found.", status_code=404)
@@ -589,6 +593,8 @@ class VerificationService:
         note: str | None,
         ip_address: str | None,
     ) -> dict[str, Any]:
+        if not is_valid_uuid(claim_id):
+            raise VerificationError("Claim not found.", status_code=404)
         claim = self._c.db.fetchone("SELECT * FROM claims WHERE id = ?", (claim_id,))
         if not claim:
             raise VerificationError("Claim not found.", status_code=404)
