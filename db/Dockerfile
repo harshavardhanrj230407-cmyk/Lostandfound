@@ -13,3 +13,4 @@ COPY migrations/006_roles_guest_i18n.sql /docker-entrypoint-initdb.d/006_roles_g
 COPY migrations/007_policelink.sql /docker-entrypoint-initdb.d/007_policelink.sql
 COPY migrations/008_matchmind_models.sql /docker-entrypoint-initdb.d/008_matchmind_models.sql
 COPY migrations/009_safecustody.sql /docker-entrypoint-initdb.d/009_safecustody.sql
+COPY migrations/010_trustguard_rls_checkpoints.sql /docker-entrypoint-initdb.d/010_trustguard_rls_checkpoints.sql
