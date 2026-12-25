@@ -87,7 +87,7 @@ jobs:
         run: |
           python -m pytest -x -s --tb=short -o faulthandler_timeout=15 tests/ > /tmp/pytest-pg.log 2>&1 || {
             cat /tmp/pytest-pg.log
-            tail -n 40 /tmp/pytest-pg.log | sed 's/^/::error::/'
+            grep -E "(FAILED |^E |app/|tests/)" /tmp/pytest-pg.log | tail -n 9 | sed 's/^/::error::/'
             exit 1
           }
           cat /tmp/pytest-pg.log
