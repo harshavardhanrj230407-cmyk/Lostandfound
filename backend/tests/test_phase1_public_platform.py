@@ -198,6 +198,8 @@ def test_venue_registration_verification_idor_and_nearby_search(app_ctx) -> None
     )
     assert priv_near.status_code == 403
 
+    import uuid
+
     # Lost reports remain searchable with fuzzed coordinates & radius filtering
     container.db.execute(
         """
@@ -210,7 +212,7 @@ def test_venue_registration_verification_idor_and_nearby_search(app_ctx) -> None
                   'open', 'India', 'Karnataka', 'Bengaluru', 'blr-jayanagar',
                   '4th Block Complex', '2026-12-20T09:00:00+00:00', '2026-12-20T09:00:00+00:00')
         """,
-        ("lost-jayanagar-1", user_a["user_id"]),
+        (str(uuid.uuid4()), user_a["user_id"]),
     )
     near = client.get(
         "/api/v1/search/nearby?report_type=lost&lat=12.9250&lng=77.5938&radius_km=2&category=wallet"
