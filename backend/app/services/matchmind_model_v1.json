@@ -1,0 +1,46 @@
+{
+  "version": "matchmind-logistic-v1",
+  "backend": "local_logistic_v1",
+  "feature_names": [
+    "score_text",
+    "score_location",
+    "score_time",
+    "score_attributes",
+    "lexical_jaccard"
+  ],
+  "weights": [
+    2.313561,
+    0.388809,
+    0.012012,
+    3.90609,
+    1.636729
+  ],
+  "bias": -3.546332,
+  "threshold": 0.55,
+  "dataset_size": 90,
+  "metrics": {
+    "dataset_note": "Synthetic 120-pair Bengaluru dataset (not real user data).",
+    "train_count": 60,
+    "test_count": 30,
+    "train": {
+      "tp": 40,
+      "fp": 0,
+      "tn": 20,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "false_match_rate": 0.0,
+      "accuracy": 1.0
+    },
+    "test": {
+      "tp": 20,
+      "fp": 0,
+      "tn": 10,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "false_match_rate": 0.0,
+      "accuracy": 1.0
+    }
+  }
+}
