@@ -265,3 +265,50 @@ def admin_resolve_dispute(
         "status": new_status,
         "resolved_at": now_iso,
     }
+
+
+@router.post(
+    "/admin/trustguard/checkpoints",
+    status_code=201,
+    dependencies=[Depends(enforce_rate_limit("admin.trustguard_sign", 20, 60))],
+)
+def create_trustguard_checkpoint(
+    request: Request,
+    actor: Actor = Depends(require_roles("admin")),
+) -> dict:
+    """Create an Ed25519-signed checkpoint of the current append-only audit log head."""
+    from app.services.trustguard import create_audit_checkpoint, generate_ed25519_keypair
+
+    container = get_container(request)
+    # Use a per-app signing key when loaded in production, otherwise generate an ephemeral key.
+    signing_key = getattr(request.app.state, "trustguard_signing_key", None)
+    key_mode = "configured"
+    if signing_key is None:
+        signing_key, _ = generate_ed25519_keypair()
+        request.app.state.trustguard_signing_key = signing_key
+        key_mode = "ephemeral_dev"
+    cp = create_audit_checkpoint(container.db, signing_key)
+    container.audit.log(
+        action="trustguard.checkpoint.created",
+        resource_type="audit_checkpoint",
+        resource_id=cp["id"],
+        actor_user_id=actor.user_id,
+        actor_role=actor.role,
+        metadata={"checkpoint_seq": cp["checkpoint_seq"], "key_mode": key_mode},
+    )
+    return {**cp, "key_mode": key_mode}
+
+
+@router.get(
+    "/admin/trustguard/checkpoints",
+    dependencies=[Depends(enforce_rate_limit("admin.trustguard_list", 60, 60))],
+)
+def get_trustguard_checkpoints(
+    request: Request,
+    actor: Actor = Depends(require_roles("admin")),
+) -> dict:
+    """List Ed25519-signed audit checkpoints with live signature verification."""
+    from app.services.trustguard import list_audit_checkpoints
+
+    container = get_container(request)
+    return {"checkpoints": list_audit_checkpoints(container.db)}

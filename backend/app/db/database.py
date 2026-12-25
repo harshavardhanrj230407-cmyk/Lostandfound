@@ -690,6 +690,16 @@ CREATE TABLE IF NOT EXISTS custody_events (
 );
 CREATE INDEX IF NOT EXISTS idx_custody_events_cid ON custody_events (custody_id, created_at);
 
+CREATE TABLE IF NOT EXISTS audit_checkpoints (
+    id TEXT PRIMARY KEY,
+    checkpoint_seq INTEGER NOT NULL UNIQUE,
+    last_entry_hash TEXT NOT NULL,
+    entry_count INTEGER NOT NULL,
+    signature_hex TEXT NOT NULL,
+    public_key_pem TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS audit_logs (
     id TEXT PRIMARY KEY,
     actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
