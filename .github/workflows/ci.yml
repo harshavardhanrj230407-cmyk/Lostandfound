@@ -53,9 +53,9 @@ jobs:
       - name: Start PostgreSQL 16 + PostGIS + pgvector
         run: |
           cat <<'EOF' > /tmp/Dockerfile.ci-pg
-          FROM postgis/postgis:16-3.4
+          FROM pgvector/pgvector:pg16
           RUN apt-get update \
-              && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-16-pgvector \
+              && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-16-postgis-3 \
               && rm -rf /var/lib/apt/lists/*
           EOF
           docker build -t findit-ci-pg -f /tmp/Dockerfile.ci-pg /tmp
