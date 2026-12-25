@@ -136,3 +136,81 @@ def list_safe_meeting_points(city: str | None = None) -> list[dict[str, Any]]:
         return SAFE_MEETING_POINTS
     low = city.strip().lower()
     return [p for p in SAFE_MEETING_POINTS if p["city"].lower() == low]
+
+
+def evaluate_claim_risk(
+    *,
+    claimant_email: str,
+    attempt_count: int = 0,
+    duplicate_claimants_on_item: int = 0,
+    failed_claims_history: int = 0,
+    recent_claims_history: int = 0,
+) -> dict[str, Any]:
+    """Compute an explainable ADVISORY risk score for human claim reviewers.
+
+    Never auto-rejects, auto-approves, or auto-bans. Every elevated risk score
+    must be reviewed by a human verifier (owner, verified venue, or admin).
+    """
+    score = 0
+    reasons: list[dict[str, Any]] = []
+
+    domain = claimant_email.split("@")[-1].strip().lower() if "@" in claimant_email else ""
+    if domain in DISPOSABLE_EMAIL_DOMAINS:
+        score += 25
+        reasons.append(
+            {
+                "code": "disposable_email_domain",
+                "points": 25,
+                "evidence": f"Claimant uses disposable email domain ({domain}).",
+            }
+        )
+    if duplicate_claimants_on_item >= 2:
+        pts = min(40, 20 * (duplicate_claimants_on_item - 1))
+        score += pts
+        reasons.append(
+            {
+                "code": "duplicate_claimants_on_item",
+                "points": pts,
+                "evidence": (
+                    f"{duplicate_claimants_on_item} distinct accounts have claimed this found item."
+                ),
+            }
+        )
+    if attempt_count >= 2:
+        score += 20
+        reasons.append(
+            {
+                "code": "multiple_verification_attempts",
+                "points": 20,
+                "evidence": f"{attempt_count} ownership verification attempts recorded on this claim.",
+            }
+        )
+    if failed_claims_history >= 2:
+        score += 25
+        reasons.append(
+            {
+                "code": "prior_failed_claims",
+                "points": 25,
+                "evidence": f"{failed_claims_history} prior failed/rejected claims on this account.",
+            }
+        )
+    if recent_claims_history >= 5:
+        score += 15
+        reasons.append(
+            {
+                "code": "high_claim_velocity",
+                "points": 15,
+                "evidence": f"{recent_claims_history} total claims submitted by this account.",
+            }
+        )
+
+    bounded = min(100, score)
+    level = "high" if bounded >= 60 else "medium" if bounded >= 25 else "low"
+    return {
+        "risk_score": bounded,
+        "risk_level": level,
+        "duplicate_claimants_on_item": duplicate_claimants_on_item,
+        "reasons": reasons,
+        "requires_human_review": bounded >= 25,
+        "auto_decision_applied": False,
+    }
