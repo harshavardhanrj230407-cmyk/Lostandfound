@@ -441,6 +441,7 @@ CREATE TABLE IF NOT EXISTS matches (
     status TEXT NOT NULL DEFAULT 'notified' CHECK (status IN (
         'pending', 'notified', 'claiming', 'verified', 'rejected', 'manual_confirmed', 'manual_rejected'
     )),
+    model_version TEXT NOT NULL DEFAULT 'matchmind-v1',
     manual_override_by TEXT REFERENCES users(id),
     manual_override_reason TEXT,
     created_at TEXT NOT NULL,
@@ -570,6 +571,27 @@ CREATE TABLE IF NOT EXISTS notifications (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications (user_id, read_at, created_at);
+
+CREATE TABLE IF NOT EXISTS matchmind_model_versions (
+    id TEXT PRIMARY KEY,
+    version TEXT NOT NULL UNIQUE,
+    backend TEXT NOT NULL,
+    weights_json TEXT NOT NULL DEFAULT '{}',
+    metrics_json TEXT NOT NULL DEFAULT '{}',
+    dataset_size INTEGER NOT NULL DEFAULT 0,
+    is_active INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS matchmind_feedback (
+    id TEXT PRIMARY KEY,
+    match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+    actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    outcome TEXT NOT NULL CHECK (outcome IN ('confirmed', 'dismissed', 'wrong')),
+    features_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mm_feedback_match ON matchmind_feedback (match_id, created_at);
 
 CREATE TABLE IF NOT EXISTS police_jurisdictions (
     id TEXT PRIMARY KEY,
@@ -796,6 +818,10 @@ class Database:
                 self.execute(
                     f"ALTER TABLE matches ADD COLUMN {col_name} {col_def}"  # nosec B608 - fixed literal definitions.
                 )
+        if "model_version" not in existing_match:
+            self.execute(
+                "ALTER TABLE matches ADD COLUMN model_version TEXT NOT NULL DEFAULT 'matchmind-v1'"
+            )
 
     def _seed_public_platform_metadata(self) -> None:
         """Seed Bengaluru launch region and editable localities (no personal data)."""

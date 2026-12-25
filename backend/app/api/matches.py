@@ -95,6 +95,31 @@ def trigger_rematch_all(
     return {"matches_processed": count}
 
 
+@router.get("/matches/models")
+def get_matchmind_models(
+    request: Request,
+    actor: Actor = Depends(require_roles("moderator", "admin")),
+) -> dict:
+    """Inspect active local MatchMind model version, honest eval metrics, and feedback counts."""
+    from app.services.matchmind import load_active_model
+
+    db = get_container(request).db
+    active = load_active_model()
+    fb_rows = db.fetchall(
+        "SELECT outcome, COUNT(*) AS count FROM matchmind_feedback GROUP BY outcome"
+    )
+    feedback_counts = {r["outcome"]: int(r["count"]) for r in fb_rows}
+    registered = db.fetchall(
+        "SELECT version, backend, dataset_size, is_active, created_at FROM matchmind_model_versions ORDER BY created_at DESC LIMIT 20"
+    )
+    return {
+        "active_model": active.to_dict() if active else None,
+        "feedback_counts": feedback_counts,
+        "registered_versions": registered,
+        "human_review_required": True,
+    }
+
+
 @router.get(
     "/notifications", dependencies=[Depends(enforce_rate_limit("notifications.list", 60, 60))]
 )

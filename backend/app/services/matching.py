@@ -30,6 +30,7 @@ from typing import Any
 from app.core.container import AppContainer
 from app.core.security import utcnow
 from app.services.embeddings import cosine_similarity, normalize_tokens
+from app.services.matchmind import load_active_model
 
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -108,6 +109,8 @@ class MatchScoreBreakdown:
 class MatchingEngine:
     def __init__(self, container: AppContainer) -> None:
         self._c = container
+        self._ranker = load_active_model()
+        self.model_version = self._ranker.version if self._ranker else "matchmind-heuristic-v1"
 
     def score_pair(self, lost: dict[str, Any], found: dict[str, Any]) -> MatchScoreBreakdown | None:
         cfg = self._c.settings
@@ -349,8 +352,8 @@ class MatchingEngine:
             INSERT INTO matches (
                 id, lost_report_id, found_report_id, score_total, score_text, score_image,
                 score_location, score_time, score_attributes, distance_km, explanation,
-                strength_label, review_state, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'notified', ?, ?)
+                strength_label, review_state, status, model_version, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'notified', ?, ?, ?)
             """,
             (
                 match_id,
@@ -365,6 +368,7 @@ class MatchingEngine:
                 breakdown.distance_km,
                 json.dumps(breakdown.explanation),
                 breakdown.strength_label,
+                self.model_version,
                 now_iso,
                 now_iso,
             ),
@@ -458,6 +462,7 @@ class MatchingEngine:
                     "strength_label": r.get("strength_label")
                     or classify_strength(float(r["score_total"])),
                     "review_state": r.get("review_state") or "pending",
+                    "model_version": r.get("model_version") or self.model_version,
                     "status": r["status"],
                     "created_at": r["created_at"],
                 }
@@ -479,7 +484,8 @@ class MatchingEngine:
             raise ValueError("outcome must be 'confirmed', 'dismissed', or 'wrong'.")
         row = self._c.db.fetchone(
             """
-            SELECT m.id, l.user_id AS owner_id, f.user_id AS finder_id
+            SELECT m.id, m.score_text, m.score_location, m.score_time, m.score_attributes,
+                   m.score_total, m.model_version, l.user_id AS owner_id, f.user_id AS finder_id
             FROM matches m
             JOIN lost_reports l ON l.id = m.lost_report_id
             JOIN found_reports f ON f.id = m.found_report_id
@@ -504,6 +510,30 @@ class MatchingEngine:
             WHERE id = ?
             """,
             (clean_outcome, actor_user_id, now_iso, note.strip(), new_status, now_iso, match_id),
+        )
+        # Capture non-PII numeric feature feedback for controlled MatchMind retraining
+        features_payload = {
+            "score_text": float(row["score_text"]),
+            "score_location": float(row["score_location"]),
+            "score_time": float(row["score_time"]),
+            "score_attributes": float(row["score_attributes"]),
+            "score_total": float(row["score_total"]),
+            "model_version": row.get("model_version") or self.model_version,
+        }
+        self._c.db.execute(
+            """
+            INSERT INTO matchmind_feedback (
+                id, match_id, actor_user_id, outcome, features_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                str(uuid.uuid4()),
+                match_id,
+                actor_user_id,
+                clean_outcome,
+                json.dumps(features_payload),
+                now_iso,
+            ),
         )
         return {
             "match_id": match_id,
