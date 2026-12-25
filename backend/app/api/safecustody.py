@@ -1,0 +1,306 @@
+"""SafeCustody API: centre discovery, honest deposit declarations, and custody confirmation."""
+
+from __future__ import annotations
+
+import secrets
+import uuid
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
+
+from app.api.dependencies import (
+    Actor,
+    enforce_rate_limit,
+    get_client_ip,
+    get_container,
+    get_current_user,
+    require_csrf,
+)
+from app.core.security import utcnow
+from app.core.trust_safety import list_safe_meeting_points
+
+router = APIRouter(prefix="/api/v1/custody", tags=["safecustody"])
+
+
+class DepositDeclarationRequest(BaseModel):
+    found_report_id: str = Field(..., min_length=8, max_length=64)
+    centre_name: str = Field(..., min_length=3, max_length=160)
+    centre_type: Literal[
+        "police_station", "verified_venue", "transit_station", "mall", "collection_centre"
+    ]
+    locality: str = Field(..., min_length=2, max_length=120)
+    receipt_ref: str | None = Field(default=None, max_length=120)
+    notes: str = Field(default="", max_length=400)
+
+
+class CustodyConfirmRequest(BaseModel):
+    status: Literal["acknowledged", "handed_over", "rejected"]
+    note: str = Field(..., min_length=3, max_length=400)
+    receipt_ref: str | None = Field(default=None, max_length=120)
+
+
+def _serialize_record(row: dict) -> dict:
+    return {
+        "id": row["id"],
+        "custody_ref": row["custody_ref"],
+        "found_report_id": row["found_report_id"],
+        "centre_name": row["centre_name"],
+        "centre_type": row["centre_type"],
+        "locality": row["locality"],
+        "receipt_ref": row.get("receipt_ref"),
+        "status": row["status"],
+        "officially_confirmed": bool(row["officially_confirmed"]),
+        "confirmed_at": row.get("confirmed_at"),
+        "notes": row.get("notes") or "",
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+@router.get("/centres", dependencies=[Depends(enforce_rate_limit("custody.centres", 60, 60))])
+def list_custody_centres(
+    request: Request,
+    city: str | None = Query(default="Bengaluru", max_length=80),
+) -> dict:
+    """List authorised drop-off centres (safe meeting points + verified venues)."""
+    db = get_container(request).db
+    points = list_safe_meeting_points(city=city)
+    centres = [
+        {
+            "id": p["id"],
+            "name": p["name"],
+            "centre_type": p["point_type"],
+            "locality": p["locality"],
+            "city": p["city"],
+            "hours": p["hours"],
+            "tip": p["tip"],
+        }
+        for p in points
+    ]
+    venue_rows = db.fetchall(
+        """
+        SELECT id, legal_name, city, locality_id, hours, handover_instructions
+        FROM venues
+        WHERE verification_status = 'verified'
+        ORDER BY legal_name ASC
+        LIMIT 50
+        """
+    )
+    for v in venue_rows:
+        if city and v["city"].lower() != city.strip().lower():
+            continue
+        centres.append(
+            {
+                "id": v["id"],
+                "name": v["legal_name"],
+                "centre_type": "verified_venue",
+                "locality": v.get("locality_id") or v["city"],
+                "city": v["city"],
+                "hours": v.get("hours") or "",
+                "tip": v.get("handover_instructions") or "Verified FindIt venue counter.",
+            }
+        )
+    return {"centres": centres}
+
+
+@router.post(
+    "/deposits",
+    status_code=201,
+    dependencies=[Depends(enforce_rate_limit("custody.declare", 20, 3600))],
+)
+def declare_deposit(
+    payload: DepositDeclarationRequest,
+    request: Request,
+    actor: Actor = Depends(require_csrf),
+) -> dict:
+    """Finder declares item deposit. Never marked officially confirmed until staff confirms."""
+    container = get_container(request)
+    found = container.db.fetchone(
+        "SELECT id, user_id FROM found_reports WHERE id = ?",
+        (payload.found_report_id,),
+    )
+    if not found:
+        raise HTTPException(status_code=404, detail="Found report not found.")
+    if found["user_id"] != actor.user_id and actor.role not in {"admin", "moderator"}:
+        raise HTTPException(status_code=403, detail="Only the finder can declare deposit.")
+
+    custody_id = str(uuid.uuid4())
+    custody_ref = f"SC-{secrets.token_hex(4).upper()}"
+    now_iso = utcnow().isoformat()
+
+    container.db.execute(
+        """
+        INSERT INTO custody_records (
+            id, custody_ref, found_report_id, declared_by_user_id,
+            centre_name, centre_type, locality, receipt_ref,
+            status, officially_confirmed, notes, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'declared', 0, ?, ?, ?)
+        """,
+        (
+            custody_id,
+            custody_ref,
+            payload.found_report_id,
+            actor.user_id,
+            payload.centre_name.strip(),
+            payload.centre_type,
+            payload.locality.strip(),
+            payload.receipt_ref.strip() if payload.receipt_ref else None,
+            payload.notes.strip(),
+            now_iso,
+            now_iso,
+        ),
+    )
+    container.db.execute(
+        """
+        INSERT INTO custody_events (
+            id, custody_id, from_status, to_status, actor_user_id, actor_role,
+            event_type, note, created_at
+        ) VALUES (?, ?, NULL, 'declared', ?, ?, 'deposit_declared', ?, ?)
+        """,
+        (
+            str(uuid.uuid4()),
+            custody_id,
+            actor.user_id,
+            actor.role,
+            "Finder declared deposit. Awaiting authorised staff confirmation.",
+            now_iso,
+        ),
+    )
+    container.audit.log(
+        action="custody.deposit_declared",
+        resource_type="custody_record",
+        resource_id=custody_id,
+        actor_user_id=actor.user_id,
+        actor_role=actor.role,
+        ip_address=get_client_ip(request),
+        metadata={"custody_ref": custody_ref, "found_report_id": payload.found_report_id},
+    )
+    row = container.db.fetchone("SELECT * FROM custody_records WHERE id = ?", (custody_id,))
+    return _serialize_record(row or {})
+
+
+@router.get("/mine", dependencies=[Depends(enforce_rate_limit("custody.mine", 60, 60))])
+def list_my_custody(request: Request, actor: Actor = Depends(get_current_user)) -> dict:
+    db = get_container(request).db
+    rows = db.fetchall(
+        "SELECT * FROM custody_records WHERE declared_by_user_id = ? ORDER BY created_at DESC LIMIT 50",
+        (actor.user_id,),
+    )
+    return {"deposits": [_serialize_record(r) for r in rows]}
+
+
+@router.get(
+    "/deposits/{custody_id}",
+    dependencies=[Depends(enforce_rate_limit("custody.detail", 60, 60))],
+)
+def get_custody_detail(
+    custody_id: str,
+    request: Request,
+    actor: Actor = Depends(get_current_user),
+) -> dict:
+    db = get_container(request).db
+    row = db.fetchone("SELECT * FROM custody_records WHERE id = ?", (custody_id,))
+    if not row:
+        raise HTTPException(status_code=404, detail="Custody record not found.")
+
+    is_owner = row["declared_by_user_id"] == actor.user_id
+    is_privileged = actor.role in {"venue", "police", "moderator", "admin"} and (
+        actor.role not in {"police", "admin"} or actor.mfa_verified
+    )
+    if not (is_owner or is_privileged):
+        raise HTTPException(status_code=403, detail="Not authorised to view this custody record.")
+
+    events = db.fetchall(
+        """
+        SELECT id, from_status, to_status, actor_role, event_type, note, created_at
+        FROM custody_events WHERE custody_id = ? ORDER BY created_at ASC
+        """,
+        (custody_id,),
+    )
+    return {**_serialize_record(row), "events": events}
+
+
+@router.post(
+    "/deposits/{custody_id}/confirm",
+    dependencies=[Depends(enforce_rate_limit("custody.confirm", 30, 60))],
+)
+def confirm_custody(
+    custody_id: str,
+    payload: CustodyConfirmRequest,
+    request: Request,
+    actor: Actor = Depends(require_csrf),
+) -> dict:
+    """Only authorised venue/police/admin accounts can officially confirm custody."""
+    if actor.role not in {"venue", "police", "admin"}:
+        raise HTTPException(
+            status_code=403,
+            detail="Only authorised venue, police, or admin accounts can confirm custody.",
+        )
+    if actor.role in {"police", "admin"} and not actor.mfa_verified:
+        raise HTTPException(
+            status_code=403, detail="MFA verification is required to confirm custody."
+        )
+
+    container = get_container(request)
+    row = container.db.fetchone("SELECT * FROM custody_records WHERE id = ?", (custody_id,))
+    if not row:
+        raise HTTPException(status_code=404, detail="Custody record not found.")
+
+    now_iso = utcnow().isoformat()
+    officially_confirmed = 1 if payload.status in {"acknowledged", "handed_over"} else 0
+    receipt = (
+        payload.receipt_ref.strip()
+        if payload.receipt_ref and payload.receipt_ref.strip()
+        else row.get("receipt_ref")
+    )
+    container.db.execute(
+        """
+        UPDATE custody_records
+        SET status = ?, officially_confirmed = ?, receipt_ref = ?,
+            confirmed_by_user_id = ?, confirmed_at = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (
+            payload.status,
+            officially_confirmed,
+            receipt,
+            actor.user_id,
+            now_iso,
+            now_iso,
+            custody_id,
+        ),
+    )
+    container.db.execute(
+        """
+        INSERT INTO custody_events (
+            id, custody_id, from_status, to_status, actor_user_id, actor_role,
+            event_type, note, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'custody_confirmed', ?, ?)
+        """,
+        (
+            str(uuid.uuid4()),
+            custody_id,
+            row["status"],
+            payload.status,
+            actor.user_id,
+            actor.role,
+            payload.note.strip(),
+            now_iso,
+        ),
+    )
+    container.audit.log(
+        action="custody.confirmed",
+        resource_type="custody_record",
+        resource_id=custody_id,
+        actor_user_id=actor.user_id,
+        actor_role=actor.role,
+        ip_address=get_client_ip(request),
+        metadata={
+            "custody_ref": row["custody_ref"],
+            "status": payload.status,
+            "officially_confirmed": bool(officially_confirmed),
+        },
+    )
+    updated = container.db.fetchone("SELECT * FROM custody_records WHERE id = ?", (custody_id,))
+    return _serialize_record(updated or {})

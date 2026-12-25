@@ -12,3 +12,4 @@ COPY migrations/005_report_lifecycle.sql /docker-entrypoint-initdb.d/005_report_
 COPY migrations/006_roles_guest_i18n.sql /docker-entrypoint-initdb.d/006_roles_guest_i18n.sql
 COPY migrations/007_policelink.sql /docker-entrypoint-initdb.d/007_policelink.sql
 COPY migrations/008_matchmind_models.sql /docker-entrypoint-initdb.d/008_matchmind_models.sql
+COPY migrations/009_safecustody.sql /docker-entrypoint-initdb.d/009_safecustody.sql
