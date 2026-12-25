@@ -52,18 +52,24 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: Start PostgreSQL 16 + PostGIS + pgvector
         run: |
+          cat <<'EOF' > /tmp/Dockerfile.ci-pg
+          FROM postgis/postgis:16-3.4
+          RUN apt-get update \
+              && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-16-pgvector \
+              && rm -rf /var/lib/apt/lists/*
+          EOF
+          docker build -t findit-ci-pg -f /tmp/Dockerfile.ci-pg /tmp
           docker run -d --name findit-pg \
             -e POSTGRES_USER=findit \
             -e POSTGRES_PASSWORD=findit \
             -e POSTGRES_DB=findit \
             -p 5432:5432 \
-            postgis/postgis:16-3.4
+            findit-ci-pg
           for i in $(seq 1 30); do
-            if docker exec findit-pg pg_isready -U findit -d findit; then break; fi
+            if docker exec findit-pg psql -U findit -d findit -c "SELECT 1" >/dev/null 2>&1; then break; fi
             sleep 2
           done
-          docker exec findit-pg apt-get update
-          docker exec findit-pg apt-get install -y --no-install-recommends postgresql-16-pgvector
+          docker exec findit-pg psql -U findit -d findit -c "SELECT 1"
       - name: Install backend dependencies
         run: python -m pip install -r backend/requirements.txt -r backend/requirements-dev.txt
       - name: Run migrations on clean PostgreSQL
