@@ -14,4 +14,5 @@ COPY migrations/007_policelink.sql /docker-entrypoint-initdb.d/007_policelink.sq
 COPY migrations/008_matchmind_models.sql /docker-entrypoint-initdb.d/008_matchmind_models.sql
 COPY migrations/009_safecustody.sql /docker-entrypoint-initdb.d/009_safecustody.sql
 COPY migrations/010_trustguard_rls_checkpoints.sql /docker-entrypoint-initdb.d/010_trustguard_rls_checkpoints.sql
+COPY migrations/011_rag_audit.sql /docker-entrypoint-initdb.d/011_rag_audit.sql
 COPY migrations/012_advanced_qr_kiosk.sql /docker-entrypoint-initdb.d/012_advanced_qr_kiosk.sql
