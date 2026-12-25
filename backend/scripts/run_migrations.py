@@ -33,7 +33,9 @@ def main() -> int:
         print(f"ERROR: Migrations directory not found: {MIGRATIONS_DIR}", file=sys.stderr)
         return 2
 
-    migration_files = sorted(MIGRATIONS_DIR.glob("*.sql"))
+    migration_files = sorted(
+        p for p in MIGRATIONS_DIR.glob("*.sql") if not p.name.endswith("_down.sql")
+    )
     if not migration_files:
         print("No migration files found.")
         return 0

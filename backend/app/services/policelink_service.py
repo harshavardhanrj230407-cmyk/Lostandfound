@@ -64,7 +64,7 @@ class PoliceLinkService:
             SELECT id, name, station_code, city, state, country, locality_id,
                    latitude, longitude, radius_km, api_mode, is_active
             FROM police_jurisdictions
-            WHERE is_active = 1
+            WHERE is_active = TRUE
             ORDER BY name ASC
             """
         )
@@ -73,7 +73,9 @@ class PoliceLinkService:
     def find_jurisdiction_for_location(
         self, lat: float, lng: float, city: str | None = None
     ) -> dict[str, Any] | None:
-        candidates = self._c.db.fetchall("SELECT * FROM police_jurisdictions WHERE is_active = 1")
+        candidates = self._c.db.fetchall(
+            "SELECT * FROM police_jurisdictions WHERE is_active = TRUE"
+        )
         if not candidates:
             return None
         city_norm = (city or "").strip().lower()
@@ -194,7 +196,7 @@ class PoliceLinkService:
         if user["role"] != "police":
             raise PoliceLinkError("User must have role 'police' to be assigned.", status_code=400)
         juris = self._c.db.fetchone(
-            "SELECT id, name FROM police_jurisdictions WHERE id = ? AND is_active = 1",
+            "SELECT id, name FROM police_jurisdictions WHERE id = ? AND is_active = TRUE",
             (jurisdiction_id,),
         )
         if not juris:
@@ -208,7 +210,7 @@ class PoliceLinkService:
             self._c.db.execute(
                 """
                 UPDATE police_officers
-                SET jurisdiction_id = ?, badge_ref = ?, is_active = 1, updated_at = ?
+                SET jurisdiction_id = ?, badge_ref = ?, is_active = TRUE, updated_at = ?
                 WHERE user_id = ?
                 """,
                 (jurisdiction_id, badge_ref.strip(), now_iso, user_id),
@@ -220,7 +222,7 @@ class PoliceLinkService:
                 """
                 INSERT INTO police_officers (
                     id, user_id, jurisdiction_id, badge_ref, is_active, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, 1, ?, ?)
+                ) VALUES (?, ?, ?, ?, TRUE, ?, ?)
                 """,
                 (oid, user_id, jurisdiction_id, badge_ref.strip(), now_iso, now_iso),
             )
@@ -243,7 +245,7 @@ class PoliceLinkService:
 
     def _officer_jurisdiction(self, user_id: str) -> str | None:
         row = self._c.db.fetchone(
-            "SELECT jurisdiction_id FROM police_officers WHERE user_id = ? AND is_active = 1",
+            "SELECT jurisdiction_id FROM police_officers WHERE user_id = ? AND is_active = TRUE",
             (user_id,),
         )
         return row["jurisdiction_id"] if row else None

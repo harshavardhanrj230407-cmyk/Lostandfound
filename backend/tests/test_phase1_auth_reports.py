@@ -412,9 +412,12 @@ def test_lost_found_reports_encryption_exif_masking_malware_and_idor(app_ctx):
     # Audit log is append-only and hash-chain verifies
     ok, count = container.audit.verify_chain()
     assert ok and count >= 4
-    with pytest.raises(sqlite3.DatabaseError):
+    expected_db_err = (
+        container.db._psycopg.Error if container.db.is_postgres else sqlite3.DatabaseError
+    )
+    with pytest.raises(expected_db_err):
         container.db.execute("DELETE FROM audit_logs")
-    with pytest.raises(sqlite3.DatabaseError):
+    with pytest.raises(expected_db_err):
         container.db.execute("UPDATE audit_logs SET action = 'tampered'")
 
 

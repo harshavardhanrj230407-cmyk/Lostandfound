@@ -42,10 +42,14 @@ def app_ctx(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     from app.core.config import build_settings
     from app.main import create_app
 
+    pg_test_url = os.environ.get("FINDIT_TEST_POSTGRES_URL", "").strip()
     db_file = tmp_path / "test_findit.db"
     upload_dir = tmp_path / "private_uploads"
     monkeypatch.setenv("FINDIT_ENV", "test")
-    monkeypatch.setenv("FINDIT_DATABASE_URL", f"sqlite:///{db_file.as_posix()}")
+    monkeypatch.setenv(
+        "FINDIT_DATABASE_URL",
+        pg_test_url if pg_test_url else f"sqlite:///{db_file.as_posix()}",
+    )
     monkeypatch.setenv("FINDIT_LOCAL_STORAGE_DIR", str(upload_dir))
     monkeypatch.setenv("FINDIT_ALLOW_EPHEMERAL_DEV_SECRETS", "true")
     monkeypatch.setenv("FINDIT_COOKIE_SECURE", "false")
@@ -57,6 +61,23 @@ def app_ctx(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     settings = build_settings()
     app = create_app(settings)
+    if pg_test_url:
+        app.state.container.db.execute(
+            """
+            TRUNCATE TABLE
+                rag_retrieval_logs, recovery_stations, audit_checkpoints, audit_logs,
+                custody_events, custody_records, police_routing_events, police_routings,
+                police_officers, matchmind_feedback, matchmind_model_versions,
+                notifications, notification_preferences, flags, ratings, handover_codes,
+                chat_messages, chat_threads, verification_attempts, claims, matches,
+                private_proofs, report_images, found_reports, lost_reports,
+                report_status_history, guest_found_reports, password_reset_tokens,
+                venue_inventory, venue_verification_history, venue_staff, venues,
+                pilot_feedback, anonymous_survey_responses, otp_challenges,
+                revoked_access_tokens, refresh_tokens, users
+            RESTART IDENTITY CASCADE
+            """
+        )
     client = TestClient(app)
     yield app, client, app.state.container
     app.state.container.db.close()

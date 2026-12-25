@@ -153,7 +153,7 @@ def ask_recovery_assistant(
             INSERT INTO rag_retrieval_logs (
                 id, actor_user_id, actor_role, redacted_query, retrieved_doc_ids,
                 injection_blocked, created_at
-            ) VALUES (?, ?, ?, ?, '', 1, ?)
+            ) VALUES (?, ?, ?, ?, '', TRUE, ?)
             """,
             (str(uuid.uuid4()), actor.user_id, actor.role, redacted_q, now_iso),
         )
@@ -184,7 +184,7 @@ def ask_recovery_assistant(
         INSERT INTO rag_retrieval_logs (
             id, actor_user_id, actor_role, redacted_query, retrieved_doc_ids,
             injection_blocked, created_at
-        ) VALUES (?, ?, ?, ?, ?, 0, ?)
+        ) VALUES (?, ?, ?, ?, ?, FALSE, ?)
         """,
         (str(uuid.uuid4()), actor.user_id, actor.role, redacted_q, doc_ids, now_iso),
     )

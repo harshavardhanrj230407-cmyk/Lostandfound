@@ -29,7 +29,7 @@ def _register_and_login(client, email: str, name: str, role: str = "user") -> di
         totp_secret = pyotp.random_base32(length=32)
         enc = container.crypto.encrypt_column_text(totp_secret, aad=f"users:totp:{uid}")
         container.db.execute(
-            "UPDATE users SET role = 'admin', totp_enabled = 1, "
+            "UPDATE users SET role = 'admin', totp_enabled = TRUE, "
             "totp_secret_ciphertext = ?, totp_secret_iv = ?, totp_secret_tag = ? WHERE id = ?",
             (enc.ciphertext, enc.iv, enc.auth_tag, uid),
         )
@@ -198,6 +198,8 @@ def test_venue_registration_verification_idor_and_nearby_search(app_ctx) -> None
     )
     assert priv_near.status_code == 403
 
+    import uuid
+
     # Lost reports remain searchable with fuzzed coordinates & radius filtering
     container.db.execute(
         """
@@ -210,7 +212,7 @@ def test_venue_registration_verification_idor_and_nearby_search(app_ctx) -> None
                   'open', 'India', 'Karnataka', 'Bengaluru', 'blr-jayanagar',
                   '4th Block Complex', '2026-12-20T09:00:00+00:00', '2026-12-20T09:00:00+00:00')
         """,
-        ("lost-jayanagar-1", user_a["user_id"]),
+        (str(uuid.uuid4()), user_a["user_id"]),
     )
     near = client.get(
         "/api/v1/search/nearby?report_type=lost&lat=12.9250&lng=77.5938&radius_km=2&category=wallet"

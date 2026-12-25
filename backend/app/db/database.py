@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -1124,20 +1126,39 @@ class Database:
             conn.commit()
             return cur.rowcount
 
+    def _normalize_pg_row(self, row: dict[str, Any]) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for k, v in row.items():
+            if isinstance(v, uuid.UUID):
+                out[k] = str(v)
+            elif isinstance(v, datetime):
+                out[k] = (
+                    v.replace(tzinfo=UTC) if v.tzinfo is None else v.astimezone(UTC)
+                ).isoformat()
+            elif isinstance(v, memoryview):
+                out[k] = bytes(v)
+            else:
+                out[k] = v
+        return out
+
     def fetchone(self, sql: str, params: tuple[Any, ...] | list[Any] = ()) -> dict[str, Any] | None:
         adapted = self._adapt_sql(sql)
         with self.connection() as conn:
             cur = conn.cursor()
             cur.execute(adapted, tuple(params))
             row = cur.fetchone()
-            return dict(row) if row is not None else None
+            if row is None:
+                return None
+            d = dict(row)
+            return self._normalize_pg_row(d) if self.is_postgres else d
 
     def fetchall(self, sql: str, params: tuple[Any, ...] | list[Any] = ()) -> list[dict[str, Any]]:
         adapted = self._adapt_sql(sql)
         with self.connection() as conn:
             cur = conn.cursor()
             cur.execute(adapted, tuple(params))
-            return [dict(r) for r in cur.fetchall()]
+            rows = [dict(r) for r in cur.fetchall()]
+            return [self._normalize_pg_row(r) for r in rows] if self.is_postgres else rows
 
     def check_connection(self) -> None:
         if self.is_postgres:
