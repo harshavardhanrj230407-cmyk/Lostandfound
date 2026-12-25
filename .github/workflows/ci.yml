@@ -84,7 +84,13 @@ jobs:
           FINDIT_ENV: test
           FINDIT_TEST_POSTGRES_URL: "postgresql://findit:findit@127.0.0.1:5432/findit"
           FINDIT_ALLOW_EPHEMERAL_DEV_SECRETS: "true"
-        run: python -m pytest -x -s -o faulthandler_timeout=15 tests/
+        run: |
+          python -m pytest -x -s --tb=short -o faulthandler_timeout=15 tests/ > /tmp/pytest-pg.log 2>&1 || {
+            cat /tmp/pytest-pg.log
+            tail -n 40 /tmp/pytest-pg.log | sed 's/^/::error::/'
+            exit 1
+          }
+          cat /tmp/pytest-pg.log
 
   frontend:
     runs-on: ubuntu-latest
