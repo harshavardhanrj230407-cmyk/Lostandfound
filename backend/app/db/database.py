@@ -711,6 +711,20 @@ CREATE TABLE IF NOT EXISTS rag_retrieval_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_rag_logs_created ON rag_retrieval_logs (created_at);
 
+CREATE TABLE IF NOT EXISTS recovery_stations (
+    id TEXT PRIMARY KEY,
+    station_code TEXT NOT NULL UNIQUE,
+    label TEXT NOT NULL,
+    station_type TEXT NOT NULL CHECK (station_type IN ('qr_desk', 'esp32_kiosk', 'nfc_point')),
+    locality TEXT NOT NULL,
+    city TEXT NOT NULL DEFAULT 'Bengaluru',
+    venue_id TEXT REFERENCES venues(id) ON DELETE SET NULL,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_recovery_stations_city ON recovery_stations (city, is_active);
+
 CREATE TABLE IF NOT EXISTS audit_logs (
     id TEXT PRIMARY KEY,
     actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
