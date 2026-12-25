@@ -135,7 +135,7 @@ def declare_deposit(
             id, custody_ref, found_report_id, declared_by_user_id,
             centre_name, centre_type, locality, receipt_ref,
             status, officially_confirmed, notes, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'declared', 0, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'declared', FALSE, ?, ?, ?)
         """,
         (
             custody_id,
@@ -248,7 +248,7 @@ def confirm_custody(
         raise HTTPException(status_code=404, detail="Custody record not found.")
 
     now_iso = utcnow().isoformat()
-    officially_confirmed = 1 if payload.status in {"acknowledged", "handed_over"} else 0
+    officially_confirmed = payload.status in {"acknowledged", "handed_over"}
     receipt = (
         payload.receipt_ref.strip()
         if payload.receipt_ref and payload.receipt_ref.strip()

@@ -501,7 +501,7 @@ class VerificationService:
                 enc_ans.iv,
                 enc_ans.auth_tag,
                 round(avg_score, 4),
-                1 if passed else 0,
+                bool(passed),
                 summary,
                 now_iso,
             ),

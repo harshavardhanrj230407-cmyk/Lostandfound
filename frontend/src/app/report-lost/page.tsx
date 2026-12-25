@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiRequest, ApiError, CampusLocationItem, CategoryItem } from "@/lib/api";
 import { ErrorBanner, PageHeader, SuccessBanner } from "@/components/ui";
+import { CaptchaWidget } from "@/components/CaptchaWidget";
 
 export default function ReportLostPage() {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
@@ -295,17 +296,7 @@ export default function ReportLostPage() {
           </div>
         </fieldset>
 
-        <div>
-          <label htmlFor="lost-captcha" className="label">
-            CAPTCHA token (dev mode)
-          </label>
-          <input
-            id="lost-captcha"
-            className="input"
-            value={captchaToken}
-            onChange={(e) => setCaptchaToken(e.target.value)}
-          />
-        </div>
+        <CaptchaWidget inputId="lost-captcha" value={captchaToken} onChange={setCaptchaToken} />
 
         <button type="submit" disabled={loading} className="btn-primary w-full">
           {loading ? "Submitting report..." : "Submit Lost Report"}
