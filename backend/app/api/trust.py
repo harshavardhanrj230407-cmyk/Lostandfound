@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
@@ -15,6 +17,7 @@ from app.api.dependencies import (
 from app.core.security import utcnow
 from app.core.trust_safety import (
     evaluate_account_signals,
+    evaluate_claim_risk,
     list_safe_meeting_points,
 )
 
@@ -22,6 +25,11 @@ router = APIRouter(prefix="/api/v1", tags=["trust-and-safety"])
 
 
 class DisputeAppealRequest(BaseModel):
+    reason: str = Field(..., min_length=10, max_length=500)
+
+
+class ResolveDisputeRequest(BaseModel):
+    decision: Literal["approve_for_handover", "reject_claim"]
     reason: str = Field(..., min_length=10, max_length=500)
 
 
@@ -132,4 +140,128 @@ def admin_user_trust_signals(
             }
             for s in signals
         ],
+    }
+
+
+@router.get(
+    "/admin/claims/{claim_id}/risk",
+    dependencies=[Depends(enforce_rate_limit("admin.claim_risk", 60, 60))],
+)
+def admin_claim_risk_score(
+    claim_id: str,
+    request: Request,
+    actor: Actor = Depends(require_roles("moderator", "admin")),
+) -> dict:
+    """Advisory risk scoring & duplicate claimant check for human reviewers (no auto-decisions)."""
+    container = get_container(request)
+    claim = container.db.fetchone(
+        """
+        SELECT c.id, c.claimant_id, c.found_report_id, c.attempt_count, c.status, u.email
+        FROM claims c
+        JOIN users u ON u.id = c.claimant_id
+        WHERE c.id = ?
+        """,
+        (claim_id,),
+    )
+    if not claim:
+        raise HTTPException(status_code=404, detail="Claim not found.")
+
+    dup_row = container.db.fetchone(
+        "SELECT COUNT(DISTINCT claimant_id) AS cnt FROM claims WHERE found_report_id = ?",
+        (claim["found_report_id"],),
+    )
+    failed_row = container.db.fetchone(
+        """
+        SELECT COUNT(*) AS cnt FROM claims
+        WHERE claimant_id = ? AND status IN ('locked_out', 'rejected', 'admin_declined')
+        """,
+        (claim["claimant_id"],),
+    )
+    total_row = container.db.fetchone(
+        "SELECT COUNT(*) AS cnt FROM claims WHERE claimant_id = ?",
+        (claim["claimant_id"],),
+    )
+    assessment = evaluate_claim_risk(
+        claimant_email=str(claim["email"]),
+        attempt_count=int(claim["attempt_count"] or 0),
+        duplicate_claimants_on_item=int(dup_row["cnt"]) if dup_row else 0,
+        failed_claims_history=int(failed_row["cnt"]) if failed_row else 0,
+        recent_claims_history=int(total_row["cnt"]) if total_row else 0,
+    )
+    return {
+        "claim_id": claim_id,
+        "claim_status": claim["status"],
+        **assessment,
+    }
+
+
+@router.get(
+    "/admin/claims/disputed",
+    dependencies=[Depends(enforce_rate_limit("admin.disputed", 60, 60))],
+)
+def admin_list_disputed_claims(
+    request: Request,
+    actor: Actor = Depends(require_roles("moderator", "admin")),
+) -> dict:
+    """List disputed claims awaiting human resolution (no private proof exposed)."""
+    container = get_container(request)
+    rows = container.db.fetchall(
+        """
+        SELECT c.id, c.match_id, c.lost_report_id, c.found_report_id, c.status,
+               c.attempt_count, c.admin_decision_reason, c.updated_at,
+               f.category, f.approx_area_name
+        FROM claims c
+        JOIN found_reports f ON f.id = c.found_report_id
+        WHERE c.status = 'disputed'
+        ORDER BY c.updated_at DESC
+        LIMIT 100
+        """
+    )
+    return {"disputed_claims": rows}
+
+
+@router.post(
+    "/admin/claims/{claim_id}/resolve-dispute",
+    dependencies=[Depends(enforce_rate_limit("admin.resolve_dispute", 30, 60))],
+)
+def admin_resolve_dispute(
+    claim_id: str,
+    payload: ResolveDisputeRequest,
+    request: Request,
+    actor: Actor = Depends(require_roles("moderator", "admin")),
+) -> dict:
+    """Human moderator/admin resolution for a disputed ownership claim."""
+    container = get_container(request)
+    claim = container.db.fetchone(
+        "SELECT id, claimant_id, status FROM claims WHERE id = ?", (claim_id,)
+    )
+    if not claim:
+        raise HTTPException(status_code=404, detail="Claim not found.")
+    if claim["status"] != "disputed":
+        raise HTTPException(status_code=400, detail="Only disputed claims can be resolved here.")
+
+    new_status = "verified" if payload.decision == "approve_for_handover" else "admin_declined"
+    now_iso = utcnow().isoformat()
+    container.db.execute(
+        """
+        UPDATE claims
+        SET status = ?, admin_decision_reason = ?, admin_decided_by = ?,
+            admin_decided_at = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (new_status, payload.reason.strip(), actor.user_id, now_iso, now_iso, claim_id),
+    )
+    container.audit.log(
+        action="claim.dispute_resolved",
+        resource_type="claim",
+        resource_id=claim_id,
+        actor_user_id=actor.user_id,
+        actor_role=actor.role,
+        metadata={"decision": payload.decision, "new_status": new_status},
+    )
+    return {
+        "claim_id": claim_id,
+        "decision": payload.decision,
+        "status": new_status,
+        "resolved_at": now_iso,
     }
