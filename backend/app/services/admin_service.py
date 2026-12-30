@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from app.core.container import AppContainer
-from app.core.security import utcnow
+from app.core.security import is_valid_uuid, utcnow
 
 
 class AdminError(Exception):
@@ -73,9 +73,9 @@ class AdminRetentionService:
 
         new_name = full_name.strip() if full_name else u["full_name"]
         new_mkt = (
-            (1 if marketing_consent else 0)
+            bool(marketing_consent)
             if marketing_consent is not None
-            else u["marketing_consent"]
+            else bool(u["marketing_consent"])
         )
 
         p_ct, p_iv, p_tag, p_hmac = (
@@ -177,10 +177,10 @@ class AdminRetentionService:
         self._c.db.execute(
             """
             UPDATE users
-            SET email = ?, full_name = 'Deleted User', email_verified = 0,
-                phone_ciphertext = NULL, phone_iv = NULL, phone_tag = NULL, phone_hmac = NULL, phone_verified = 0,
+            SET email = ?, full_name = 'Deleted User', email_verified = FALSE,
+                phone_ciphertext = NULL, phone_iv = NULL, phone_tag = NULL, phone_hmac = NULL, phone_verified = FALSE,
                 address_ciphertext = NULL, address_iv = NULL, address_tag = NULL,
-                totp_secret_ciphertext = NULL, totp_secret_iv = NULL, totp_secret_tag = NULL, totp_enabled = 0,
+                totp_secret_ciphertext = NULL, totp_secret_iv = NULL, totp_secret_tag = NULL, totp_enabled = FALSE,
                 status = 'deleted', deleted_at = ?, updated_at = ?
             WHERE id = ?
             """,
@@ -389,6 +389,8 @@ class AdminRetentionService:
         admin_id: str,
         ip_address: str | None,
     ) -> dict[str, Any]:
+        if not is_valid_uuid(match_id):
+            raise AdminError("Match not found.", status_code=404)
         m = self._c.db.fetchone("SELECT * FROM matches WHERE id = ?", (match_id,))
         if not m:
             raise AdminError("Match not found.", status_code=404)

@@ -45,17 +45,22 @@ class AnonymousSurveyRequest(BaseModel):
 
 def _compute_cohort_metrics(db: Any, *, is_demo: bool) -> dict[str, Any]:
     op = "LIKE" if is_demo else "NOT LIKE"
+    demo_pattern = "%@example.test"
     lost_row = db.fetchone(
-        f"SELECT COUNT(*) AS cnt FROM lost_reports l JOIN users u ON u.id = l.user_id WHERE u.email {op} '%@example.test'"  # nosec B608 - fixed literal op.
+        f"SELECT COUNT(*) AS cnt FROM lost_reports l JOIN users u ON u.id = l.user_id WHERE u.email {op} ?",  # nosec B608 - fixed literal op.
+        (demo_pattern,),
     )
     found_row = db.fetchone(
-        f"SELECT COUNT(*) AS cnt FROM found_reports f JOIN users u ON u.id = f.user_id WHERE u.email {op} '%@example.test'"  # nosec B608 - fixed literal op.
+        f"SELECT COUNT(*) AS cnt FROM found_reports f JOIN users u ON u.id = f.user_id WHERE u.email {op} ?",  # nosec B608 - fixed literal op.
+        (demo_pattern,),
     )
     matches_row = db.fetchone(
-        f"SELECT COUNT(*) AS cnt FROM matches m JOIN lost_reports l ON l.id = m.lost_report_id JOIN users u ON u.id = l.user_id WHERE u.email {op} '%@example.test'"  # nosec B608 - fixed literal op.
+        f"SELECT COUNT(*) AS cnt FROM matches m JOIN lost_reports l ON l.id = m.lost_report_id JOIN users u ON u.id = l.user_id WHERE u.email {op} ?",  # nosec B608 - fixed literal op.
+        (demo_pattern,),
     )
     rec_rows = db.fetchall(
-        f"SELECT l.created_at, l.closed_at FROM lost_reports l JOIN users u ON u.id = l.user_id WHERE l.status = 'returned_closed' AND u.email {op} '%@example.test'"  # nosec B608 - fixed literal op.
+        f"SELECT l.created_at, l.closed_at FROM lost_reports l JOIN users u ON u.id = l.user_id WHERE l.status = 'returned_closed' AND u.email {op} ?",  # nosec B608 - fixed literal op.
+        (demo_pattern,),
     )
     durations: list[float] = []
     for r in rec_rows:
@@ -72,16 +77,19 @@ def _compute_cohort_metrics(db: Any, *, is_demo: bool) -> dict[str, Any]:
                 continue
 
     rev_total = db.fetchone(
-        f"SELECT COUNT(*) AS cnt FROM matches m JOIN lost_reports l ON l.id = m.lost_report_id JOIN users u ON u.id = l.user_id WHERE m.review_state IN ('confirmed', 'dismissed', 'wrong') AND u.email {op} '%@example.test'"  # nosec B608 - fixed literal op.
+        f"SELECT COUNT(*) AS cnt FROM matches m JOIN lost_reports l ON l.id = m.lost_report_id JOIN users u ON u.id = l.user_id WHERE m.review_state IN ('confirmed', 'dismissed', 'wrong') AND u.email {op} ?",  # nosec B608 - fixed literal op.
+        (demo_pattern,),
     )
     rev_false = db.fetchone(
-        f"SELECT COUNT(*) AS cnt FROM matches m JOIN lost_reports l ON l.id = m.lost_report_id JOIN users u ON u.id = l.user_id WHERE m.review_state IN ('dismissed', 'wrong') AND u.email {op} '%@example.test'"  # nosec B608 - fixed literal op.
+        f"SELECT COUNT(*) AS cnt FROM matches m JOIN lost_reports l ON l.id = m.lost_report_id JOIN users u ON u.id = l.user_id WHERE m.review_state IN ('dismissed', 'wrong') AND u.email {op} ?",  # nosec B608 - fixed literal op.
+        (demo_pattern,),
     )
     total_r = int(rev_total["cnt"]) if rev_total else 0
     false_r = int(rev_false["cnt"]) if rev_false else 0
 
     rating_row = db.fetchone(
-        f"SELECT AVG(score) AS avg_s, COUNT(*) AS cnt FROM ratings rt JOIN users u ON u.id = rt.rater_id WHERE u.email {op} '%@example.test'"  # nosec B608 - fixed literal op.
+        f"SELECT AVG(score) AS avg_s, COUNT(*) AS cnt FROM ratings rt JOIN users u ON u.id = rt.rater_id WHERE u.email {op} ?",  # nosec B608 - fixed literal op.
+        (demo_pattern,),
     )
     return {
         "cohort": "demo_seed" if is_demo else "pilot_real",

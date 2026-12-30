@@ -31,7 +31,7 @@ def _register_and_login(client, email: str, name: str, role: str = "user") -> tu
         totp_secret = pyotp.random_base32(length=32)
         enc = container.crypto.encrypt_column_text(totp_secret, aad=f"users:totp:{uid}")
         container.db.execute(
-            "UPDATE users SET role = 'admin', totp_enabled = 1, "
+            "UPDATE users SET role = 'admin', totp_enabled = TRUE, "
             "totp_secret_ciphertext = ?, totp_secret_iv = ?, totp_secret_tag = ? WHERE id = ?",
             (enc.ciphertext, enc.iv, enc.auth_tag, uid),
         )

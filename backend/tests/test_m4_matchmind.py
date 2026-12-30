@@ -177,8 +177,10 @@ def test_match_version_feedback_and_models_rbac(app_ctx) -> None:
     )
     assert fb is not None
     assert fb["outcome"] == "confirmed"
-    feats = json.loads(fb["features_json"])
+    raw_feats = fb["features_json"]
+    feats = raw_feats if isinstance(raw_feats, dict) else json.loads(raw_feats)
+    feats_str = json.dumps(feats)
     assert "score_text" in feats
-    assert "mm_owner@example.test" not in fb["features_json"]
-    assert "Secret card" not in fb["features_json"]
+    assert "mm_owner@example.test" not in feats_str
+    assert "Secret card" not in feats_str
     assert owner_id and finder_id

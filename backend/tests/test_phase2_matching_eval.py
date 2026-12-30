@@ -69,34 +69,38 @@ def test_notification_preferences_and_match_review_idor(app_ctx) -> None:
     # Insert matching pair + text embeddings
     now = "2026-12-20T09:00:00+00:00"
     import json
+    import uuid
 
+    l1_id = str(uuid.uuid4())
+    f1_id = str(uuid.uuid4())
     emb = json.dumps(container.embeddings.embed_text("Black leather wallet Jayanagar"))
     container.db.execute(
         """
         INSERT INTO lost_reports (
             id, user_id, category, title, description, color, lost_at,
             latitude, longitude, approx_area_name, text_embedding, status, created_at, updated_at
-        ) VALUES ('p2-l1', ?, 'wallet', 'Black wallet', 'Black leather wallet Jayanagar',
+        ) VALUES (?, ?, 'wallet', 'Black wallet', 'Black leather wallet Jayanagar',
                   'Black', ?, 12.9250, 77.5938, 'Jayanagar', ?, 'open', ?, ?)
         """,
-        (owner_id, now, emb, now, now),
+        (l1_id, owner_id, now, emb, now, now),
     )
     container.db.execute(
         """
         INSERT INTO found_reports (
             id, user_id, category, public_summary, description, color, found_at,
             latitude, longitude, approx_area_name, held_at_type, text_embedding, status, created_at, updated_at
-        ) VALUES ('p2-f1', ?, 'wallet', 'Black wallet near Jayanagar',
+        ) VALUES (?, ?, 'wallet', 'Black wallet near Jayanagar',
                   'Black leather wallet Jayanagar', 'Black', ?, 12.9251, 77.5939,
                   'Jayanagar', 'finder', ?, 'open', ?, ?)
         """,
-        (finder_id, now, emb, now, now),
+        (f1_id, finder_id, now, emb, now, now),
     )
     engine = MatchingEngine(container)
-    assert engine.run_for_report("lost", "p2-l1") == 1
+    assert engine.run_for_report("lost", l1_id) == 1
 
     match_row = container.db.fetchone(
-        "SELECT id, strength_label, review_state FROM matches WHERE lost_report_id = 'p2-l1'"
+        "SELECT id, strength_label, review_state FROM matches WHERE lost_report_id = ?",
+        (l1_id,),
     )
     assert match_row is not None
     assert match_row["strength_label"] in {"Strong", "Possible"}

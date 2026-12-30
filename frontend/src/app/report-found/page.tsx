@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiRequest, ApiError, CampusLocationItem, CategoryItem } from "@/lib/api";
 import { ErrorBanner, PageHeader, SuccessBanner } from "@/components/ui";
+import { CaptchaWidget } from "@/components/CaptchaWidget";
 
 export default function ReportFoundPage() {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
@@ -238,17 +239,7 @@ export default function ReportFoundPage() {
           <input id="found-marks" className="input" value={marks} onChange={(e) => setMarks(e.target.value)} />
         </div>
 
-        <div>
-          <label htmlFor="found-captcha" className="label">
-            CAPTCHA token (dev mode)
-          </label>
-          <input
-            id="found-captcha"
-            className="input"
-            value={captchaToken}
-            onChange={(e) => setCaptchaToken(e.target.value)}
-          />
-        </div>
+        <CaptchaWidget inputId="found-captcha" value={captchaToken} onChange={setCaptchaToken} />
 
         <button type="submit" disabled={loading} className="btn-primary w-full">
           {loading ? "Submitting report..." : "Submit Found Report"}

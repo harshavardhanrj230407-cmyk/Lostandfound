@@ -35,7 +35,7 @@ def test_police_role_allowed_in_users_schema(app_ctx) -> None:
         INSERT INTO users (
             id, email, email_verified, password_hash, full_name, role,
             preferred_language, status, created_at, updated_at
-        ) VALUES (?, ?, 1, 'hash', 'Officer Example', 'police', 'kn', 'active', ?, ?)
+        ) VALUES (?, ?, TRUE, 'hash', 'Officer Example', 'police', 'kn', 'active', ?, ?)
         """,
         (uid, "officer@example.test", now, now),
     )

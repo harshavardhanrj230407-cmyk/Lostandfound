@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiRequest, ApiError } from "@/lib/api";
 import { ErrorBanner, PageHeader, SuccessBanner } from "@/components/ui";
+import { CaptchaWidget } from "@/components/CaptchaWidget";
 
 export default function SignupPage() {
   const [step, setStep] = useState<"register" | "verify">("register");
@@ -182,17 +183,7 @@ export default function SignupPage() {
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
-          <div>
-            <label htmlFor="signup-captcha" className="label">
-              CAPTCHA token (dev mode)
-            </label>
-            <input
-              id="signup-captcha"
-              className="input"
-              value={captchaToken}
-              onChange={(e) => setCaptchaToken(e.target.value)}
-            />
-          </div>
+          <CaptchaWidget inputId="signup-captcha" value={captchaToken} onChange={setCaptchaToken} />
           <label className="flex items-start gap-2 text-xs text-slate-700">
             <input
               type="checkbox"

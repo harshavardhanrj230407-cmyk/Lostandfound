@@ -25,7 +25,7 @@ def _signup_and_login(client, email: str, name: str, role: str = "user") -> tupl
         totp_secret = pyotp.random_base32(length=32)
         enc = container.crypto.encrypt_column_text(totp_secret, aad=f"users:totp:{uid}")
         container.db.execute(
-            "UPDATE users SET role = 'admin', totp_enabled = 1, "
+            "UPDATE users SET role = 'admin', totp_enabled = TRUE, "
             "totp_secret_ciphertext = ?, totp_secret_iv = ?, totp_secret_tag = ? WHERE id = ?",
             (enc.ciphertext, enc.iv, enc.auth_tag, uid),
         )
@@ -88,24 +88,26 @@ def test_pilot_metrics_separates_demo_and_pilot_and_exports_csv(app_ctx, monkeyp
     )
     assert fb.status_code == 201
 
+    import uuid
+
     now = "2026-12-20T09:00:00+00:00"
     container.db.execute(
         """
         INSERT INTO lost_reports (
             id, user_id, category, title, description, color, lost_at,
             latitude, longitude, approx_area_name, status, created_at, updated_at
-        ) VALUES ('demo-l1', ?, 'wallet', 'Demo wallet', 'Demo lost wallet', 'Black', ?, 12.92, 77.59, 'Jayanagar', 'open', ?, ?)
+        ) VALUES (?, ?, 'wallet', 'Demo wallet', 'Demo lost wallet', 'Black', ?, 12.92, 77.59, 'Jayanagar', 'open', ?, ?)
         """,
-        (demo_id, now, now, now),
+        (str(uuid.uuid4()), demo_id, now, now, now),
     )
     container.db.execute(
         """
         INSERT INTO lost_reports (
             id, user_id, category, title, description, color, lost_at,
             latitude, longitude, approx_area_name, status, created_at, updated_at
-        ) VALUES ('pilot-l1', ?, 'wallet', 'Pilot wallet', 'Real pilot lost wallet', 'Brown', ?, 12.93, 77.62, 'Koramangala', 'open', ?, ?)
+        ) VALUES (?, ?, 'wallet', 'Pilot wallet', 'Real pilot lost wallet', 'Brown', ?, 12.93, 77.62, 'Koramangala', 'open', ?, ?)
         """,
-        (real_id, now, now, now),
+        (str(uuid.uuid4()), real_id, now, now, now),
     )
 
     _signup_and_login(client, "pilotadmin@example.test", "Pilot Admin", role="admin")

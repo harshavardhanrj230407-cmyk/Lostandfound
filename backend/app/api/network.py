@@ -102,7 +102,9 @@ def get_network_overview(
     venue_status_rows = db.fetchall(
         "SELECT verification_status, COUNT(*) AS cnt FROM venues GROUP BY verification_status"
     )
-    juris_row = db.fetchone("SELECT COUNT(*) AS cnt FROM police_jurisdictions WHERE is_active = 1")
+    juris_row = db.fetchone(
+        "SELECT COUNT(*) AS cnt FROM police_jurisdictions WHERE is_active = TRUE"
+    )
     custody_row = db.fetchone("SELECT COUNT(*) AS cnt FROM custody_records")
     matches_row = db.fetchone("SELECT COUNT(*) AS cnt FROM matches")
     lost_row = db.fetchone("SELECT COUNT(*) AS cnt FROM lost_reports")

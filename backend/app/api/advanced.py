@@ -81,7 +81,7 @@ def list_recovery_stations(
             """
             SELECT id, station_code, label, station_type, locality, city, venue_id, is_active
             FROM recovery_stations
-            WHERE is_active = 1 AND LOWER(city) = ?
+            WHERE is_active = TRUE AND LOWER(city) = ?
             ORDER BY label ASC
             """,
             (city.strip().lower(),),
@@ -91,7 +91,7 @@ def list_recovery_stations(
             """
             SELECT id, station_code, label, station_type, locality, city, venue_id, is_active
             FROM recovery_stations
-            WHERE is_active = 1
+            WHERE is_active = TRUE
             ORDER BY label ASC
             """
         )
@@ -122,7 +122,7 @@ def create_recovery_station(
         INSERT INTO recovery_stations (
             id, station_code, label, station_type, locality, city, venue_id,
             is_active, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, TRUE, ?, ?)
         """,
         (
             sid,

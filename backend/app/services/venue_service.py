@@ -66,7 +66,7 @@ class VenueService:
         else:
             rows = self._c.db.fetchall(
                 "SELECT id, country, state, city, center_lat, center_lng, default_radius_km, is_active, is_default "
-                "FROM regions WHERE is_active = 1 ORDER BY is_default DESC, city ASC"
+                "FROM regions WHERE is_active = TRUE ORDER BY is_default DESC, city ASC"
             )
         return [
             {
@@ -86,7 +86,7 @@ class VenueService:
             clauses.append("region_id = ?")
             params.append(region_id.strip().lower())
         if not include_inactive:
-            clauses.append("is_active = 1")
+            clauses.append("is_active = TRUE")
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         rows = self._c.db.fetchall(
             f"""
@@ -332,7 +332,7 @@ class VenueService:
                 registration_ref.strip() if registration_ref else None,
                 hours.strip(),
                 handover_instructions.strip(),
-                1 if flags else 0,
+                bool(flags),
                 ",".join(flags),
                 now_iso,
                 now_iso,

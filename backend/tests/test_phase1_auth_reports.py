@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
@@ -412,9 +413,12 @@ def test_lost_found_reports_encryption_exif_masking_malware_and_idor(app_ctx):
     # Audit log is append-only and hash-chain verifies
     ok, count = container.audit.verify_chain()
     assert ok and count >= 4
-    with pytest.raises(sqlite3.DatabaseError):
+    expected_db_err = (
+        container.db._psycopg.Error if container.db.is_postgres else sqlite3.DatabaseError
+    )
+    with pytest.raises(expected_db_err):
         container.db.execute("DELETE FROM audit_logs")
-    with pytest.raises(sqlite3.DatabaseError):
+    with pytest.raises(expected_db_err):
         container.db.execute("UPDATE audit_logs SET action = 'tampered'")
 
 
@@ -432,6 +436,9 @@ def test_audit_log_omits_contact_details_and_request_identifiers(app_ctx):
     row = container.db.fetchone("SELECT * FROM audit_logs WHERE id = ?", (entry_id,))
     assert row["ip_address"] is None
     assert row["user_agent"] is None
-    assert row["metadata_json"] == "{}"
-    assert "person@example.com" not in row["metadata_json"]
-    assert "+15551234567" not in row["metadata_json"]
+    meta_raw = row["metadata_json"]
+    meta_dict = meta_raw if isinstance(meta_raw, dict) else json.loads(meta_raw)
+    meta_str = json.dumps(meta_dict)
+    assert meta_dict == {}
+    assert "person@example.com" not in meta_str
+    assert "+15551234567" not in meta_str

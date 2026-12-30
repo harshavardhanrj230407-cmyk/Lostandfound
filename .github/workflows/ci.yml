@@ -41,6 +41,57 @@ jobs:
           # version published yet for CVE-2026-137940. Remove once patched upstream.
           pip-audit -r backend/requirements.txt --ignore-vuln CVE-2026-137940
 
+  postgres:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Start PostgreSQL 16 + PostGIS + pgvector
+        run: |
+          cat <<'EOF' > /tmp/Dockerfile.ci-pg
+          FROM pgvector/pgvector:pg16
+          RUN apt-get update \
+              && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-16-postgis-3 \
+              && rm -rf /var/lib/apt/lists/*
+          EOF
+          docker build -t findit-ci-pg -f /tmp/Dockerfile.ci-pg /tmp
+          docker run -d --name findit-pg \
+            -e POSTGRES_USER=findit \
+            -e POSTGRES_PASSWORD=findit \
+            -e POSTGRES_DB=findit \
+            -p 5432:5432 \
+            findit-ci-pg
+          for i in $(seq 1 30); do
+            if docker exec findit-pg psql -U findit -d findit -c "SELECT 1" >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          docker exec findit-pg psql -U findit -d findit -c "SELECT 1"
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+      - name: Run migrations on clean PostgreSQL
+        env:
+          FINDIT_DATABASE_URL: "postgresql://findit:findit@127.0.0.1:5432/findit"
+        run: |
+          python backend/scripts/run_migrations.py
+          python backend/scripts/run_migrations.py
+      - name: Run backend tests against PostgreSQL
+        working-directory: backend
+        env:
+          FINDIT_ENV: test
+          FINDIT_TEST_POSTGRES_URL: "postgresql://findit:findit@127.0.0.1:5432/findit"
+          FINDIT_ALLOW_EPHEMERAL_DEV_SECRETS: "true"
+        run: |
+          python -m pytest -x -s --tb=short -o faulthandler_timeout=15 tests/ > /tmp/pytest-pg.log 2>&1 || {
+            cat /tmp/pytest-pg.log
+            grep -E "(FAILED |^E |app/|tests/)" /tmp/pytest-pg.log | tail -n 9 | sed 's/^/::error::/'
+            exit 1
+          }
+          cat /tmp/pytest-pg.log
+
   frontend:
     runs-on: ubuntu-latest
     defaults:

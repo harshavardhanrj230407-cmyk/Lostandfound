@@ -11,7 +11,7 @@ from app.core.captcha import CaptchaVerificationError
 from app.core.container import AppContainer
 from app.core.images import ImageValidationError, process_uploaded_image
 from app.core.moderation import MalwareDetectedError, TextModerator
-from app.core.security import utcnow
+from app.core.security import is_valid_uuid, utcnow
 from app.core.storage import StorageAccessError
 from app.schemas.models import (
     FoundReportCreate,
@@ -470,8 +470,8 @@ class ReportService:
                 processed.mime_type,
                 len(processed.clean_bytes),
                 processed.sha256_hex,
-                1 if processed.exif_stripped else 0,
-                1 if processed.document_masked else 0,
+                bool(processed.exif_stripped),
+                bool(processed.document_masked),
                 scan_res.status,
                 json.dumps(img_vec),
                 now_iso,
@@ -667,6 +667,8 @@ class ReportService:
     def get_lost_report_detail(
         self, report_id: str, actor_user_id: str, actor_role: str
     ) -> dict[str, Any]:
+        if not is_valid_uuid(report_id):
+            raise ReportError("Lost report not found.", status_code=404)
         row = self._c.db.fetchone("SELECT * FROM lost_reports WHERE id = ?", (report_id,))
         if not row:
             raise ReportError("Lost report not found.", status_code=404)
@@ -742,6 +744,8 @@ class ReportService:
     def get_found_report_detail(
         self, report_id: str, actor_user_id: str, actor_role: str
     ) -> dict[str, Any]:
+        if not is_valid_uuid(report_id):
+            raise ReportError("Found report not found.", status_code=404)
         row = self._c.db.fetchone("SELECT * FROM found_reports WHERE id = ?", (report_id,))
         if not row:
             raise ReportError("Found report not found.", status_code=404)
@@ -809,6 +813,8 @@ class ReportService:
         payload: LostReportUpdate,
         ip_address: str | None,
     ) -> dict[str, Any]:
+        if not is_valid_uuid(report_id):
+            raise ReportError("Lost report not found.", status_code=404)
         row = self._c.db.fetchone("SELECT * FROM lost_reports WHERE id = ?", (report_id,))
         if not row:
             raise ReportError("Lost report not found.", status_code=404)
@@ -919,6 +925,8 @@ class ReportService:
         payload: FoundReportUpdate,
         ip_address: str | None,
     ) -> dict[str, Any]:
+        if not is_valid_uuid(report_id):
+            raise ReportError("Found report not found.", status_code=404)
         row = self._c.db.fetchone("SELECT * FROM found_reports WHERE id = ?", (report_id,))
         if not row:
             raise ReportError("Found report not found.", status_code=404)

@@ -200,10 +200,10 @@ def update_notification_preferences(
             WHERE user_id = ?
             """,
             (
-                int(payload.email_match_leads),
-                int(payload.email_claims),
-                int(payload.email_handover),
-                int(payload.web_push_enabled),
+                payload.email_match_leads,
+                payload.email_claims,
+                payload.email_handover,
+                payload.web_push_enabled,
                 now_iso,
                 actor.user_id,
             ),
@@ -218,10 +218,10 @@ def update_notification_preferences(
             """,
             (
                 actor.user_id,
-                int(payload.email_match_leads),
-                int(payload.email_claims),
-                int(payload.email_handover),
-                int(payload.web_push_enabled),
+                payload.email_match_leads,
+                payload.email_claims,
+                payload.email_handover,
+                payload.web_push_enabled,
                 now_iso,
             ),
         )

@@ -151,7 +151,9 @@ class CampusService:
     def list_categories(self, include_inactive: bool = False) -> list[dict[str, Any]]:
         if include_inactive:
             return self._c.db.fetchall("SELECT * FROM categories ORDER BY name ASC")
-        return self._c.db.fetchall("SELECT * FROM categories WHERE is_active = 1 ORDER BY name ASC")
+        return self._c.db.fetchall(
+            "SELECT * FROM categories WHERE is_active = TRUE ORDER BY name ASC"
+        )
 
     def create_category(
         self, cat_id: str, name: str, description: str, admin_id: str
@@ -167,7 +169,7 @@ class CampusService:
         self._c.db.execute(
             """
             INSERT INTO categories (id, name, description, is_active, created_at, updated_at)
-            VALUES (?, ?, ?, 1, ?, ?)
+            VALUES (?, ?, ?, TRUE, ?, ?)
             """,
             (slug, name.strip(), description.strip(), now_iso, now_iso),
         )
@@ -194,7 +196,7 @@ class CampusService:
             raise CampusError("Category not found.", status_code=404)
         new_name = name.strip() if name is not None else existing["name"]
         new_desc = description.strip() if description is not None else existing["description"]
-        new_active = (1 if is_active else 0) if is_active is not None else existing["is_active"]
+        new_active = bool(is_active) if is_active is not None else bool(existing["is_active"])
         self._c.db.execute(
             """
             UPDATE categories SET name = ?, description = ?, is_active = ?, updated_at = ?
@@ -216,7 +218,7 @@ class CampusService:
         if not existing:
             raise CampusError("Category not found.", status_code=404)
         self._c.db.execute(
-            "UPDATE categories SET is_active = 0, updated_at = ? WHERE id = ?",
+            "UPDATE categories SET is_active = FALSE, updated_at = ? WHERE id = ?",
             (utcnow().isoformat(), cat_id),
         )
         self._c.audit.log(
@@ -235,7 +237,7 @@ class CampusService:
         if include_inactive:
             return self._c.db.fetchall("SELECT * FROM campus_locations ORDER BY name ASC")
         return self._c.db.fetchall(
-            "SELECT * FROM campus_locations WHERE is_active = 1 ORDER BY name ASC"
+            "SELECT * FROM campus_locations WHERE is_active = TRUE ORDER BY name ASC"
         )
 
     def create_location(
@@ -258,7 +260,7 @@ class CampusService:
             """
             INSERT INTO campus_locations (
                 id, name, area_type, description, latitude, longitude, is_active, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, TRUE, ?, ?)
             """,
             (
                 loc_id,
@@ -309,7 +311,7 @@ class CampusService:
                 description.strip() if description is not None else existing["description"],
                 latitude if latitude is not None else existing["latitude"],
                 longitude if longitude is not None else existing["longitude"],
-                (1 if is_active else 0) if is_active is not None else existing["is_active"],
+                bool(is_active) if is_active is not None else bool(existing["is_active"]),
                 utcnow().isoformat(),
                 loc_id,
             ),
@@ -328,7 +330,7 @@ class CampusService:
         if not existing:
             raise CampusError("Campus location not found.", status_code=404)
         self._c.db.execute(
-            "UPDATE campus_locations SET is_active = 0, updated_at = ? WHERE id = ?",
+            "UPDATE campus_locations SET is_active = FALSE, updated_at = ? WHERE id = ?",
             (utcnow().isoformat(), loc_id),
         )
         self._c.audit.log(

@@ -163,7 +163,7 @@ class ChatHandoverService:
                 sealed.auth_tag,
                 sealed.wrapped_dek,
                 sealed.key_version,
-                1 if mod.flagged else 0,
+                bool(mod.flagged),
                 now_iso,
             ),
         )
@@ -181,12 +181,12 @@ class ChatHandoverService:
         if actor_user_id == thread["owner_id"]:
             self._c.db.execute(
                 "UPDATE chat_threads SET owner_contact_opt_in = ? WHERE id = ?",
-                (1 if opt_in else 0, thread_id),
+                (bool(opt_in), thread_id),
             )
         elif actor_user_id == thread["finder_id"]:
             self._c.db.execute(
                 "UPDATE chat_threads SET finder_contact_opt_in = ? WHERE id = ?",
-                (1 if opt_in else 0, thread_id),
+                (bool(opt_in), thread_id),
             )
         else:
             raise ChatHandoverError("Forbidden.", status_code=403)

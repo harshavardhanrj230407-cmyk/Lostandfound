@@ -140,9 +140,22 @@ def test_claim_risk_and_dispute_resolution_workflow(app_ctx) -> None:
                 id, match_id, lost_report_id, found_report_id, claimant_id, finder_id,
                 status, questions_ciphertext, questions_iv, questions_tag, questions_wrapped_dek,
                 attempt_count, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, 'pending_verification', X'00', X'00', X'00', X'00', 2, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, 'pending_verification', ?, ?, ?, ?, 2, ?, ?)
             """,
-            (cid, match_id, lost["id"], found["id"], claimant, finder_id, now_iso, now_iso),
+            (
+                cid,
+                match_id,
+                lost["id"],
+                found["id"],
+                claimant,
+                finder_id,
+                b"\x00",
+                b"\x00",
+                b"\x00",
+                b"\x00",
+                now_iso,
+                now_iso,
+            ),
         )
 
     # Regular user denied admin trust endpoints

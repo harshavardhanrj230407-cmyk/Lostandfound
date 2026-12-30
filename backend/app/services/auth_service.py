@@ -89,7 +89,7 @@ class AuthService:
                 phone_ciphertext, phone_iv, phone_tag, phone_key_version, phone_hmac, phone_verified,
                 totp_enabled, failed_login_attempts, trust_score, rating_count,
                 status, dpdp_consent_at, marketing_consent, created_at, updated_at
-            ) VALUES (?, ?, 0, ?, ?, 'user', ?, ?, ?, 1, ?, 0, 0, 0, 5.0, 0, 'active', ?, ?, ?, ?)
+            ) VALUES (?, ?, FALSE, ?, ?, 'user', ?, ?, ?, 1, ?, FALSE, FALSE, 0, 5.0, 0, 'active', ?, ?, ?, ?)
             """,
             (
                 user_id,
@@ -101,7 +101,7 @@ class AuthService:
                 phone_tag,
                 phone_hmac,
                 now_iso,
-                1 if marketing_consent else 0,
+                bool(marketing_consent),
                 now_iso,
                 now_iso,
             ),
@@ -180,7 +180,7 @@ class AuthService:
             "UPDATE otp_challenges SET consumed_at = ? WHERE id = ?", (now_iso, challenge["id"])
         )
         self._c.db.execute(
-            "UPDATE users SET email_verified = 1, updated_at = ? WHERE id = ?",
+            "UPDATE users SET email_verified = TRUE, updated_at = ? WHERE id = ?",
             (now_iso, user["id"]),
         )
         self._c.audit.log(
@@ -538,7 +538,7 @@ class AuthService:
         self._c.db.execute(
             """
             UPDATE users
-            SET totp_secret_ciphertext = ?, totp_secret_iv = ?, totp_secret_tag = ?, totp_enabled = 0, updated_at = ?
+            SET totp_secret_ciphertext = ?, totp_secret_iv = ?, totp_secret_tag = ?, totp_enabled = FALSE, updated_at = ?
             WHERE id = ?
             """,
             (enc.ciphertext, enc.iv, enc.auth_tag, utcnow().isoformat(), user_id),
@@ -560,7 +560,7 @@ class AuthService:
             raise AuthError("Invalid TOTP code.", status_code=400)
 
         self._c.db.execute(
-            "UPDATE users SET totp_enabled = 1, updated_at = ? WHERE id = ?",
+            "UPDATE users SET totp_enabled = TRUE, updated_at = ? WHERE id = ?",
             (utcnow().isoformat(), user_id),
         )
         self._c.audit.log(
@@ -598,7 +598,7 @@ class AuthService:
         self._c.db.execute(
             """
             UPDATE users
-            SET totp_enabled = 0, totp_secret_ciphertext = NULL, totp_secret_iv = NULL, totp_secret_tag = NULL, updated_at = ?
+            SET totp_enabled = FALSE, totp_secret_ciphertext = NULL, totp_secret_iv = NULL, totp_secret_tag = NULL, updated_at = ?
             WHERE id = ?
             """,
             (utcnow().isoformat(), user_id),
@@ -643,7 +643,7 @@ class AuthService:
         self._c.db.execute(
             """
             UPDATE users
-            SET phone_ciphertext = ?, phone_iv = ?, phone_tag = ?, phone_hmac = ?, phone_verified = 0, updated_at = ?
+            SET phone_ciphertext = ?, phone_iv = ?, phone_tag = ?, phone_hmac = ?, phone_verified = FALSE, updated_at = ?
             WHERE id = ?
             """,
             (enc.ciphertext, enc.iv, enc.auth_tag, phone_hmac, now_iso, user_id),
@@ -699,7 +699,8 @@ class AuthService:
             "UPDATE otp_challenges SET consumed_at = ? WHERE id = ?", (now_iso, challenge["id"])
         )
         self._c.db.execute(
-            "UPDATE users SET phone_verified = 1, updated_at = ? WHERE id = ?", (now_iso, user_id)
+            "UPDATE users SET phone_verified = TRUE, updated_at = ? WHERE id = ?",
+            (now_iso, user_id),
         )
         return {"phone_verified": True}
 

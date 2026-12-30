@@ -110,19 +110,25 @@ class AuditService:
         for row in rows:
             if row["prev_hash"] != expected_prev:
                 return False, len(rows)
+            created_val = row["created_at"]
+            created_str = (
+                created_val.astimezone(UTC).isoformat()
+                if isinstance(created_val, datetime)
+                else str(created_val)
+            )
             chain_input = "|".join(
                 [
-                    row["prev_hash"],
-                    row["id"],
-                    row["actor_user_id"] or "",
-                    row["actor_role"],
-                    row["action"],
-                    row["resource_type"],
-                    row["resource_id"],
+                    str(row["prev_hash"]),
+                    str(row["id"]),
+                    str(row["actor_user_id"]) if row["actor_user_id"] else "",
+                    str(row["actor_role"]),
+                    str(row["action"]),
+                    str(row["resource_type"]),
+                    str(row["resource_id"]),
                     row["metadata_json"]
                     if isinstance(row["metadata_json"], str)
                     else json.dumps(row["metadata_json"], separators=(",", ":"), sort_keys=True),
-                    str(row["created_at"]),
+                    created_str,
                 ]
             )
             calc = hashlib.sha256(chain_input.encode("utf-8")).hexdigest()
