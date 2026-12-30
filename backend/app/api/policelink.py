@@ -21,6 +21,19 @@ from app.services.policelink_service import PoliceLinkError, PoliceLinkService
 router = APIRouter(prefix="/api/v1", tags=["policelink"])
 
 
+class CreateJurisdictionRequest(BaseModel):
+    name: str = Field(..., min_length=3, max_length=160)
+    station_code: str = Field(..., min_length=3, max_length=40)
+    city: str = Field(..., min_length=2, max_length=80)
+    state: str = Field(default="Karnataka", min_length=2, max_length=80)
+    country: str = Field(default="India", min_length=2, max_length=80)
+    latitude: float = Field(..., ge=-90.0, le=90.0)
+    longitude: float = Field(..., ge=-180.0, le=180.0)
+    radius_km: float = Field(default=10.0, gt=0.5, le=100.0)
+    contact_email: str = Field(..., min_length=5, max_length=160)
+    api_mode: Literal["manual_fallback", "webhook_api"] = "manual_fallback"
+
+
 class AssignOfficerRequest(BaseModel):
     user_id: str = Field(..., min_length=8, max_length=64)
     jurisdiction_id: str = Field(..., min_length=2, max_length=64)
@@ -59,6 +72,56 @@ def _require_police_or_admin_mfa(actor: Actor = Depends(require_csrf)) -> Actor:
 )
 def list_jurisdictions(request: Request) -> dict:
     return {"jurisdictions": PoliceLinkService(get_container(request)).list_jurisdictions()}
+
+
+@router.post(
+    "/police/jurisdictions",
+    status_code=201,
+    dependencies=[Depends(enforce_rate_limit("policelink.jurisdiction_create", 20, 60))],
+)
+def create_jurisdiction(
+    payload: CreateJurisdictionRequest,
+    request: Request,
+    actor: Actor = Depends(require_roles("admin")),
+) -> dict:
+    svc = PoliceLinkService(get_container(request))
+    try:
+        return svc.create_jurisdiction(
+            name=payload.name,
+            station_code=payload.station_code,
+            city=payload.city,
+            state=payload.state,
+            country=payload.country,
+            latitude=payload.latitude,
+            longitude=payload.longitude,
+            radius_km=payload.radius_km,
+            contact_email=payload.contact_email,
+            api_mode=payload.api_mode,
+            actor_user_id=actor.user_id,
+            ip_address=get_client_ip(request),
+        )
+    except PoliceLinkError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.get(
+    "/police/routings/alerts",
+    dependencies=[Depends(enforce_rate_limit("policelink.alerts", 60, 60))],
+)
+def list_routing_alerts(
+    request: Request,
+    actor: Actor = Depends(_require_police_or_admin_mfa),
+) -> dict:
+    svc = PoliceLinkService(get_container(request))
+    try:
+        return {
+            "alerts": svc.list_failed_or_queued_routings(
+                actor_user_id=actor.user_id,
+                actor_role=actor.role,
+            )
+        }
+    except PoliceLinkError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
 @router.post(

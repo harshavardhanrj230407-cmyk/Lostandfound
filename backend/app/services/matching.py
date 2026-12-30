@@ -28,6 +28,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.core.container import AppContainer
+from app.core.email import EmailDeliveryError
 from app.core.security import utcnow
 from app.services.embeddings import cosine_similarity, normalize_tokens
 from app.services.matchmind import load_active_model
@@ -415,6 +416,24 @@ class MatchingEngine:
             """,
             (str(uuid.uuid4()), user_id, kind, title, body, link_path, utcnow().isoformat()),
         )
+        pref = self._c.db.fetchone(
+            "SELECT email_match_leads FROM notification_preferences WHERE user_id = ?",
+            (user_id,),
+        )
+        wants_email = bool(pref["email_match_leads"]) if pref else True
+        if wants_email:
+            user = self._c.db.fetchone(
+                "SELECT email, email_verified FROM users WHERE id = ?", (user_id,)
+            )
+            if user and user["email_verified"]:
+                try:
+                    self._c.email.send_event_notice(
+                        user["email"],
+                        f"FindIt: {title}",
+                        f"{body}\n\nOpen the app to review: {link_path}",
+                    )
+                except EmailDeliveryError:  # nosec B110 - email failure must never abort matching.
+                    pass
 
     def list_matches_for_user(self, user_id: str) -> list[dict[str, Any]]:
         rows = self._c.db.fetchall(

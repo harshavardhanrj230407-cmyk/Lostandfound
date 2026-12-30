@@ -76,6 +76,20 @@ class EmailSender:
         )
         self._deliver(message)
 
+    def send_event_notice(self, recipient: str, subject: str, body_text: str) -> None:
+        """Send a privacy-safe event notification email (no PII, no private proof)."""
+        if self._provider == "dev":
+            return
+        if self._provider != "smtp" or not self._smtp_host:
+            raise EmailDeliveryError("Email provider is not configured.")
+
+        message = EmailMessage()
+        message["Subject"] = subject
+        message["From"] = self._sender
+        message["To"] = recipient
+        message.set_content(body_text)
+        self._deliver(message)
+
     def _deliver(self, message: EmailMessage) -> None:
         if not self._smtp_host:
             raise EmailDeliveryError("Email provider is not configured.")

@@ -70,6 +70,94 @@ class PoliceLinkService:
         )
         return [{**r, "is_active": bool(r["is_active"])} for r in rows]
 
+    def create_jurisdiction(
+        self,
+        *,
+        name: str,
+        station_code: str,
+        city: str,
+        state: str,
+        country: str,
+        latitude: float,
+        longitude: float,
+        radius_km: float,
+        contact_email: str,
+        api_mode: str,
+        actor_user_id: str,
+        ip_address: str | None = None,
+    ) -> dict[str, Any]:
+        code = station_code.strip().upper()
+        existing = self._c.db.fetchone(
+            "SELECT id FROM police_jurisdictions WHERE station_code = ?", (code,)
+        )
+        if existing:
+            raise PoliceLinkError("Station code already exists.", status_code=409)
+        jid = f"ps-{code.lower()}"
+        now_iso = utcnow().isoformat()
+        self._c.db.execute(
+            """
+            INSERT INTO police_jurisdictions (
+                id, name, station_code, city, state, country,
+                latitude, longitude, radius_km, contact_email, api_mode, is_active,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?, ?)
+            """,
+            (
+                jid,
+                name.strip(),
+                code,
+                city.strip(),
+                state.strip(),
+                country.strip(),
+                latitude,
+                longitude,
+                radius_km,
+                contact_email.strip().lower(),
+                api_mode,
+                now_iso,
+                now_iso,
+            ),
+        )
+        self._c.audit.log(
+            action="policelink.jurisdiction.created",
+            resource_type="police_jurisdiction",
+            resource_id=jid,
+            actor_user_id=actor_user_id,
+            actor_role="admin",
+            ip_address=ip_address,
+            metadata={"station_code": code, "city": city.strip()},
+        )
+        row = self._c.db.fetchone("SELECT * FROM police_jurisdictions WHERE id = ?", (jid,))
+        return {**(row or {}), "is_active": True}
+
+    def list_failed_or_queued_routings(
+        self, *, actor_user_id: str, actor_role: str
+    ) -> list[dict[str, Any]]:
+        """Return delivery failure alerts & retry queue items scoped by jurisdiction."""
+        clauses = ["pr.status IN ('delivery_failed', 'queued')"]
+        params: list[Any] = []
+        if actor_role == "police":
+            jid = self._officer_jurisdiction(actor_user_id)
+            if not jid:
+                raise PoliceLinkError(
+                    "No active police jurisdiction assigned to this account.", status_code=403
+                )
+            clauses.append("pr.jurisdiction_id = ?")
+            params.append(jid)
+        where_sql = " AND ".join(clauses)
+        rows = self._c.db.fetchall(
+            f"""
+            SELECT pr.*, pj.name AS jurisdiction_name, pj.station_code
+            FROM police_routings pr
+            JOIN police_jurisdictions pj ON pj.id = pr.jurisdiction_id
+            WHERE {where_sql}
+            ORDER BY pr.updated_at DESC
+            LIMIT 100
+            """,  # nosec B608 - fixed parameterized clauses.
+            params,
+        )
+        return [self._serialize_routing(r) for r in rows]
+
     def find_jurisdiction_for_location(
         self, lat: float, lng: float, city: str | None = None
     ) -> dict[str, Any] | None:
