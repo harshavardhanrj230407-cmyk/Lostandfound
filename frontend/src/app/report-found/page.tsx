@@ -90,6 +90,11 @@ export default function ReportFoundPage() {
         eyebrow="Submit Report"
         title="Report a found item"
         description="Public listings show only a vague summary. Exact holding details and inspection notes stay encrypted."
+        actions={
+          <Link href="/guest-found" className="btn-secondary">
+            Submit as guest
+          </Link>
+        }
       />
       <form onSubmit={onSubmit} className="card space-y-4" noValidate>
         {error ? <ErrorBanner message={error} /> : null}

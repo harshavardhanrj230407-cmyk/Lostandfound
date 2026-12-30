@@ -31,6 +31,8 @@ function VerificationContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resultMsg, setResultMsg] = useState<string | null>(null);
+  const [disputeReason, setDisputeReason] = useState("");
+  const [disputing, setDisputing] = useState(false);
 
   useEffect(() => {
     if (lockSeconds <= 0) return;
@@ -115,6 +117,31 @@ function VerificationContent() {
       setError(err instanceof ApiError ? err.message : "Verification submission failed.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function submitDispute(e: React.FormEvent) {
+    e.preventDefault();
+    if (!claim) return;
+    setError(null);
+    setResultMsg(null);
+    if (disputeReason.trim().length < 10) {
+      setError("Please enter a dispute reason of at least 10 characters.");
+      return;
+    }
+    setDisputing(true);
+    try {
+      const res = await apiRequest<{ status: string }>(`/api/v1/claims/${claim.claim_id}/dispute`, {
+        method: "POST",
+        body: JSON.stringify({ reason: disputeReason.trim() }),
+      });
+      setClaim({ ...claim, status: res.status });
+      setDisputeReason("");
+      setResultMsg("Dispute appeal submitted for moderator/admin review.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not submit dispute appeal.");
+    } finally {
+      setDisputing(false);
     }
   }
 
@@ -210,6 +237,32 @@ function VerificationContent() {
             className="btn-primary w-full"
           >
             Submit ownership answers
+          </button>
+        </form>
+      ) : null}
+
+      {claim && claim.status !== "disputed" && claim.status !== "returned_closed" ? (
+        <form onSubmit={submitDispute} className="card space-y-3">
+          <h2 className="text-base font-bold text-slate-900">Dispute or Appeal Claim Decision</h2>
+          <p className="text-xs text-slate-600">
+            If your claim was locked or declined and you have additional proof, appeal for human
+            moderator review.
+          </p>
+          <div>
+            <label htmlFor="dispute-reason" className="label">
+              Appeal reason (minimum 10 characters)
+            </label>
+            <textarea
+              id="dispute-reason"
+              rows={2}
+              className="input"
+              value={disputeReason}
+              onChange={(e) => setDisputeReason(e.target.value)}
+              placeholder="Explain the additional proof or reason for review"
+            />
+          </div>
+          <button type="submit" disabled={disputing} className="btn-secondary w-full">
+            {disputing ? "Submitting appeal..." : "Open dispute appeal"}
           </button>
         </form>
       ) : null}
