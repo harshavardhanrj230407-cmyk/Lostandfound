@@ -345,26 +345,27 @@ class ChatHandoverService:
         now_iso = now.isoformat()
         retention_iso = (now + timedelta(days=self._c.settings.retention_days)).isoformat()
 
-        self._c.db.execute(
-            "UPDATE handover_codes SET used_at = ?, used_by_user_id = ? WHERE id = ?",
-            (now_iso, finder_user_id, hc["id"]),
-        )
-        self._c.db.execute(
-            "UPDATE claims SET status = 'returned_closed', updated_at = ? WHERE id = ?",
-            (now_iso, claim_id),
-        )
-        self._c.db.execute(
-            "UPDATE lost_reports SET status = 'returned_closed', closed_at = ?, retention_expires_at = ?, updated_at = ? WHERE id = ?",
-            (now_iso, retention_iso, now_iso, claim["lost_report_id"]),
-        )
-        self._c.db.execute(
-            "UPDATE found_reports SET status = 'returned_closed', closed_at = ?, retention_expires_at = ?, updated_at = ? WHERE id = ?",
-            (now_iso, retention_iso, now_iso, claim["found_report_id"]),
-        )
-        self._c.db.execute(
-            "UPDATE chat_threads SET status = 'closed', closed_at = ?, retention_expires_at = ? WHERE claim_id = ?",
-            (now_iso, retention_iso, claim_id),
-        )
+        with self._c.db.transaction() as tx:
+            tx.execute(
+                "UPDATE handover_codes SET used_at = ?, used_by_user_id = ? WHERE id = ?",
+                (now_iso, finder_user_id, hc["id"]),
+            )
+            tx.execute(
+                "UPDATE claims SET status = 'returned_closed', updated_at = ? WHERE id = ?",
+                (now_iso, claim_id),
+            )
+            tx.execute(
+                "UPDATE lost_reports SET status = 'returned_closed', closed_at = ?, retention_expires_at = ?, updated_at = ? WHERE id = ?",
+                (now_iso, retention_iso, now_iso, claim["lost_report_id"]),
+            )
+            tx.execute(
+                "UPDATE found_reports SET status = 'returned_closed', closed_at = ?, retention_expires_at = ?, updated_at = ? WHERE id = ?",
+                (now_iso, retention_iso, now_iso, claim["found_report_id"]),
+            )
+            tx.execute(
+                "UPDATE chat_threads SET status = 'closed', closed_at = ?, retention_expires_at = ? WHERE claim_id = ?",
+                (now_iso, retention_iso, claim_id),
+            )
         campus = CampusService(self._c)
         campus.record_status_history(
             "lost",

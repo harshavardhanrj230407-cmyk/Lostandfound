@@ -17,3 +17,4 @@ COPY migrations/010_trustguard_rls_checkpoints.sql /docker-entrypoint-initdb.d/0
 COPY migrations/011_rag_audit.sql /docker-entrypoint-initdb.d/011_rag_audit.sql
 COPY migrations/012_advanced_qr_kiosk.sql /docker-entrypoint-initdb.d/012_advanced_qr_kiosk.sql
 COPY migrations/013_postgres_seed_and_pilot_tables.sql /docker-entrypoint-initdb.d/013_postgres_seed_and_pilot_tables.sql
+COPY migrations/014_security_hardening.sql /docker-entrypoint-initdb.d/014_security_hardening.sql

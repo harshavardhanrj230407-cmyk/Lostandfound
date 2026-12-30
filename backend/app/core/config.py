@@ -153,6 +153,7 @@ class Settings:
     handover_code_ttl_hours: int
     expose_debug_tokens: bool = field(default=False)
     cookie_domain: str | None = field(default=None)
+    trustguard_signing_key_pem: str | None = field(default=None)
     default_country: str = field(default="India")
     default_state: str = field(default="Karnataka")
     default_city: str = field(default="Bengaluru")
@@ -388,6 +389,10 @@ def build_settings() -> Settings:
         verification_lockout_hours=int(os.environ.get("FINDIT_VERIFICATION_LOCKOUT_HOURS", "24")),
         handover_code_ttl_hours=int(os.environ.get("FINDIT_HANDOVER_CODE_TTL_HOURS", "24")),
         expose_debug_tokens=expose_debug_tokens,
+        trustguard_signing_key_pem=(
+            os.environ.get("FINDIT_TRUSTGUARD_SIGNING_KEY_PEM", "").replace("\\n", "\n").strip()
+            or None
+        ),
         default_country=os.environ.get("FINDIT_DEFAULT_COUNTRY", "India").strip() or "India",
         default_state=os.environ.get("FINDIT_DEFAULT_STATE", "Karnataka").strip() or "Karnataka",
         default_city=os.environ.get("FINDIT_DEFAULT_CITY", "Bengaluru").strip() or "Bengaluru",
