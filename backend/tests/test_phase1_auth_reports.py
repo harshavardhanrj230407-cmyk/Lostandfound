@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
@@ -435,6 +436,9 @@ def test_audit_log_omits_contact_details_and_request_identifiers(app_ctx):
     row = container.db.fetchone("SELECT * FROM audit_logs WHERE id = ?", (entry_id,))
     assert row["ip_address"] is None
     assert row["user_agent"] is None
-    assert row["metadata_json"] == "{}"
-    assert "person@example.com" not in row["metadata_json"]
-    assert "+15551234567" not in row["metadata_json"]
+    meta_raw = row["metadata_json"]
+    meta_dict = meta_raw if isinstance(meta_raw, dict) else json.loads(meta_raw)
+    meta_str = json.dumps(meta_dict)
+    assert meta_dict == {}
+    assert "person@example.com" not in meta_str
+    assert "+15551234567" not in meta_str
