@@ -664,6 +664,7 @@ CREATE TABLE IF NOT EXISTS custody_records (
     custody_ref TEXT NOT NULL UNIQUE,
     found_report_id TEXT NOT NULL REFERENCES found_reports(id) ON DELETE CASCADE,
     declared_by_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    venue_id TEXT REFERENCES venues(id) ON DELETE SET NULL,
     centre_name TEXT NOT NULL,
     centre_type TEXT NOT NULL CHECK (centre_type IN ('police_station', 'verified_venue', 'transit_station', 'mall', 'collection_centre')),
     locality TEXT NOT NULL,
@@ -784,9 +785,18 @@ class Database:
             self._sqlite_conn.commit()
             self._apply_sqlite_public_platform_columns()
             self._apply_sqlite_m2_columns()
+            self._apply_sqlite_security_columns()
             self._seed_default_campus_metadata()
             self._seed_public_platform_metadata()
             self._seed_demo_police_jurisdictions()
+
+    def _apply_sqlite_security_columns(self) -> None:
+        """Idempotently add security hardening columns to existing SQLite databases."""
+        existing_custody = {
+            row["name"] for row in self.fetchall("PRAGMA table_info(custody_records)")
+        }
+        if "venue_id" not in existing_custody:
+            self.execute("ALTER TABLE custody_records ADD COLUMN venue_id TEXT")
 
     def _seed_demo_police_jurisdictions(self) -> None:
         """Seed demo/placeholder Bengaluru police jurisdictions (no real personal data)."""
@@ -1126,6 +1136,45 @@ class Database:
             conn.commit()
             return cur.rowcount
 
+    @contextmanager
+    def transaction(
+        self,
+        *,
+        rls_user_id: str | None = None,
+        rls_role: str | None = None,
+    ) -> Iterator[Any]:
+        """Execute multiple statements atomically, rolling back on any error.
+
+        On PostgreSQL, also sets transaction-local RLS session variables
+        (`app.current_user_id`, `app.current_user_role`) via `set_config(..., true)`.
+        """
+        if self.is_postgres:
+            with self._psycopg.connect(self.database_url, row_factory=self._dict_row) as conn:
+                try:
+                    if rls_user_id is not None or rls_role is not None:
+                        with conn.cursor() as cur:
+                            cur.execute(
+                                "SELECT set_config('app.current_user_id', %s, true), "
+                                "set_config('app.current_user_role', %s, true)",
+                                (rls_user_id or "", rls_role or ""),
+                            )
+                    yield _TxCursor(conn, self._adapt_sql, self._normalize_pg_row, is_pg=True)
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+                    raise
+        else:
+            if self._sqlite_conn is None:
+                raise RuntimeError("SQLite connection is not initialized.")
+            with self._lock:
+                try:
+                    self._sqlite_conn.execute("BEGIN")
+                    yield _TxCursor(self._sqlite_conn, self._adapt_sql, lambda r: r, is_pg=False)
+                    self._sqlite_conn.commit()
+                except Exception:
+                    self._sqlite_conn.rollback()
+                    raise
+
     def _normalize_pg_row(self, row: dict[str, Any]) -> dict[str, Any]:
         out: dict[str, Any] = {}
         for k, v in row.items():
@@ -1181,3 +1230,27 @@ class Database:
 
 class DatabaseUnavailable(RuntimeError):
     """Raised when the configured database cannot answer a health check."""
+
+
+class _TxCursor:
+    """Transactional query helper bound to an open DB transaction."""
+
+    def __init__(self, conn: Any, adapt_fn: Any, normalize_fn: Any, *, is_pg: bool) -> None:
+        self._conn = conn
+        self._adapt = adapt_fn
+        self._normalize = normalize_fn
+        self._is_pg = is_pg
+
+    def execute(self, sql: str, params: tuple[Any, ...] | list[Any] = ()) -> int:
+        cur = self._conn.cursor()
+        cur.execute(self._adapt(sql), tuple(params))
+        return cur.rowcount
+
+    def fetchone(self, sql: str, params: tuple[Any, ...] | list[Any] = ()) -> dict[str, Any] | None:
+        cur = self._conn.cursor()
+        cur.execute(self._adapt(sql), tuple(params))
+        row = cur.fetchone()
+        if row is None:
+            return None
+        d = dict(row)
+        return self._normalize(d) if self._is_pg else d

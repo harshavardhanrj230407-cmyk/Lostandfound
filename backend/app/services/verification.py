@@ -223,6 +223,17 @@ class VerificationService:
     ) -> list[dict[str, Any]]:
         questions: list[dict[str, Any]] = []
 
+        # Always include finder's hidden inspection details when present
+        if inspection_notes:
+            questions.append(
+                {
+                    "question_id": "q_inspection",
+                    "prompt": "Describe a physical detail observed inside or on the found item that only the owner knows.",
+                    "expected": inspection_notes,
+                    "mode": "semantic",
+                    "hidden_detail": True,
+                }
+            )
         if proof.get("wallpaper"):
             questions.append(
                 {
@@ -230,6 +241,7 @@ class VerificationService:
                     "prompt": "Describe the lock-screen or home-screen wallpaper/theme on the item.",
                     "expected": f"{proof['wallpaper']} {inspection_notes}".strip(),
                     "mode": "semantic",
+                    "hidden_detail": True,
                 }
             )
         if proof.get("bag_contents"):
@@ -239,6 +251,7 @@ class VerificationService:
                     "prompt": "List the specific contents, cards, cash, or accessories inside the item.",
                     "expected": f"{proof['bag_contents']} {inspection_notes}".strip(),
                     "mode": "semantic",
+                    "hidden_detail": True,
                 }
             )
         if proof.get("serial_last4"):
@@ -248,6 +261,7 @@ class VerificationService:
                     "prompt": "Enter the last 4 characters of the serial/IMEI/ID number you registered.",
                     "expected": str(proof["serial_last4"]).strip(),
                     "mode": "exact_code",
+                    "hidden_detail": True,
                 }
             )
         if proof.get("engraved_text"):
@@ -257,13 +271,10 @@ class VerificationService:
                     "prompt": "What engraved text, initials, or custom label appears on the item?",
                     "expected": str(proof["engraved_text"]).strip(),
                     "mode": "semantic",
+                    "hidden_detail": True,
                 }
             )
-        if (
-            proof.get("scratches")
-            or lost.get("distinguishing_marks")
-            or found.get("distinguishing_marks")
-        ):
+        if proof.get("scratches"):
             expected_marks = " ".join(
                 p
                 for p in [
@@ -279,6 +290,7 @@ class VerificationService:
                     "prompt": "Describe any scratches, dents, stickers, or distinguishing marks on the item.",
                     "expected": expected_marks.strip(),
                     "mode": "semantic",
+                    "hidden_detail": True,
                 }
             )
         for idx, fact in enumerate(proof.get("custom_facts") or []):
@@ -290,19 +302,11 @@ class VerificationService:
                     "prompt": f"Confirm private identifying detail #{idx + 1} (sticker, hidden pocket, charm, or case detail).",
                     "expected": f"{fact} {inspection_notes}".strip(),
                     "mode": "semantic",
+                    "hidden_detail": True,
                 }
             )
 
-        # Ensure at least 3 questions by adding finder inspection / brand-color / loss-context prompts
-        if len(questions) < 3 and inspection_notes:
-            questions.append(
-                {
-                    "question_id": "q_inspection",
-                    "prompt": "Describe a physical detail observed inside or on the found item that only the owner knows.",
-                    "expected": inspection_notes,
-                    "mode": "semantic",
-                }
-            )
+        # Pad to 3 questions with contextual checks, but NEVER allow auto-pass if no hidden_detail exists
         if len(questions) < 3:
             questions.append(
                 {
@@ -313,6 +317,7 @@ class VerificationService:
                     )
                     or lost["title"],
                     "mode": "semantic",
+                    "hidden_detail": False,
                 }
             )
         if len(questions) < 3:
@@ -322,6 +327,7 @@ class VerificationService:
                     "prompt": "Which neighborhood or landmark did you lose the item near?",
                     "expected": lost["approx_area_name"],
                     "mode": "semantic",
+                    "hidden_detail": False,
                 }
             )
         return questions[:5]
@@ -476,9 +482,19 @@ class VerificationService:
             if s >= 0.48:
                 matched_count += 1
 
+        has_hidden_question = any(bool(q.get("hidden_detail")) for q in questions)
+        hidden_matched = any(
+            bool(q.get("hidden_detail")) and s >= 0.48
+            for q, s in zip(questions, per_q_scores, strict=True)
+        )
         avg_score = sum(per_q_scores) / max(1, len(per_q_scores))
         min_required_matches = max(2, (len(questions) + 1) // 2)
-        passed = avg_score >= 0.55 and matched_count >= min_required_matches
+        passed = (
+            has_hidden_question
+            and hidden_matched
+            and avg_score >= 0.55
+            and matched_count >= min_required_matches
+        )
 
         now = utcnow()
         now_iso = now.isoformat()

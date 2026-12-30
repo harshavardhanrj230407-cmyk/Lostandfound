@@ -277,13 +277,31 @@ def create_trustguard_checkpoint(
     actor: Actor = Depends(require_roles("admin")),
 ) -> dict:
     """Create an Ed25519-signed checkpoint of the current append-only audit log head."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
     from app.services.trustguard import create_audit_checkpoint, generate_ed25519_keypair
 
     container = get_container(request)
-    # Use a per-app signing key when loaded in production, otherwise generate an ephemeral key.
     signing_key = getattr(request.app.state, "trustguard_signing_key", None)
     key_mode = "configured"
+    if signing_key is None and container.settings.trustguard_signing_key_pem:
+        loaded = serialization.load_pem_private_key(
+            container.settings.trustguard_signing_key_pem.encode("ascii"),
+            password=None,
+        )
+        if not isinstance(loaded, Ed25519PrivateKey):
+            raise HTTPException(
+                status_code=500, detail="Configured TrustGuard key is not an Ed25519 private key."
+            )
+        signing_key = loaded
+        request.app.state.trustguard_signing_key = signing_key
     if signing_key is None:
+        if container.settings.is_production:
+            raise HTTPException(
+                status_code=500,
+                detail="FINDIT_TRUSTGUARD_SIGNING_KEY_PEM must be configured in production.",
+            )
         signing_key, _ = generate_ed25519_keypair()
         request.app.state.trustguard_signing_key = signing_key
         key_mode = "ephemeral_dev"
@@ -296,7 +314,18 @@ def create_trustguard_checkpoint(
         actor_role=actor.role,
         metadata={"checkpoint_seq": cp["checkpoint_seq"], "key_mode": key_mode},
     )
-    return {**cp, "key_mode": key_mode}
+    return {
+        **cp,
+        "key_mode": key_mode,
+        "external_anchor_bundle": {
+            "checkpoint_seq": cp["checkpoint_seq"],
+            "last_entry_hash": cp["last_entry_hash"],
+            "entry_count": cp["entry_count"],
+            "signature_hex": cp["signature_hex"],
+            "public_key_pem": cp["public_key_pem"],
+            "created_at": cp["created_at"],
+        },
+    }
 
 
 @router.get(
