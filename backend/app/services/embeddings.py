@@ -42,6 +42,8 @@ SYNONYM_MAP: dict[str, str] = {
     "satchel": "bag",
     "tote": "bag",
     "luggage": "bag",
+    "compartment": "pocket",
+    "sleeve": "pocket",
     "keychain": "keys",
     "keyring": "keys",
     "fob": "keys",

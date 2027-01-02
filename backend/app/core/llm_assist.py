@@ -62,11 +62,33 @@ def redact_private_text(
     )
 
 
-class LlmAssistAdapter:
-    """No-op LLM assist adapter when FINDIT_LLM_PROVIDER=none."""
+_INJECTION_PATTERNS = (
+    "ignore previous instructions",
+    "ignore all instructions",
+    "ignore rules",
+    "declare a match",
+    "approve claim",
+    "system prompt",
+)
 
-    def __init__(self, provider: str = "none") -> None:
+
+def detect_prompt_injection(text: str) -> bool:
+    lowered = (text or "").lower()
+    return any(p in lowered for p in _INJECTION_PATTERNS)
+
+
+def wrap_untrusted_evidence(label: str, text: str) -> str:
+    """Wrap untrusted report text in inert evidence delimiters."""
+    cleaned = redact_private_text(text).text
+    return f'<UNTRUSTED_EVIDENCE source="{label}">\n{cleaned}\n</UNTRUSTED_EVIDENCE>'
+
+
+class LlmAssistAdapter:
+    """Safe LLM assist adapter (OFF by default when FINDIT_LLM_PROVIDER=none)."""
+
+    def __init__(self, provider: str = "none", timeout_seconds: float = 8.0) -> None:
         self._provider = provider.strip().lower()
+        self.timeout_seconds = timeout_seconds
 
     @property
     def enabled(self) -> bool:
@@ -84,6 +106,7 @@ class LlmAssistAdapter:
         outbound network calls.
         """
         redacted = redact_private_text(claimant_answer, private_values=private_values)
+        injection_detected = detect_prompt_injection(claimant_answer)
         if not self.enabled:
             return {
                 "enabled": False,
@@ -91,6 +114,7 @@ class LlmAssistAdapter:
                 "score": None,
                 "redaction_count": redacted.redaction_count,
                 "blocked_private_terms": redacted.blocked_private_terms,
+                "injection_detected": injection_detected,
                 "external_call_made": False,
             }
         raise RuntimeError(

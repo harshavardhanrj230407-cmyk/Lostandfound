@@ -19,3 +19,4 @@ COPY migrations/012_advanced_qr_kiosk.sql /docker-entrypoint-initdb.d/012_advanc
 COPY migrations/013_postgres_seed_and_pilot_tables.sql /docker-entrypoint-initdb.d/013_postgres_seed_and_pilot_tables.sql
 COPY migrations/014_security_hardening.sql /docker-entrypoint-initdb.d/014_security_hardening.sql
 COPY migrations/015_india_wide_platform.sql /docker-entrypoint-initdb.d/015_india_wide_platform.sql
+COPY migrations/016_matchmind_rag_evidence.sql /docker-entrypoint-initdb.d/016_matchmind_rag_evidence.sql

@@ -17,6 +17,8 @@ interface MatchItem {
   found_summary?: string;
   approx_area_name?: string;
   explanation?: string[] | Record<string, unknown>;
+  decision_state?: string;
+  provisional_disclaimer?: string;
 }
 
 export default function MatchesPage() {
@@ -95,10 +97,21 @@ export default function MatchesPage() {
             <article key={m.match_id} className="card space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-extrabold text-emerald-800">
-                  {Math.round(m.score_total * 100)}% match lead
+                  {Math.round(m.score_total * 100)}% provisional rank
                 </span>
-                <StatusBadge status={m.status} />
+                <div className="flex items-center gap-1.5">
+                  {m.decision_state ? (
+                    <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                      {m.decision_state.replaceAll("_", " ")}
+                    </span>
+                  ) : null}
+                  <StatusBadge status={m.status} />
+                </div>
               </div>
+              <p className="text-[11px] text-slate-500">
+                {m.provisional_disclaimer ||
+                  "Provisional similarity ranking score (not a calibrated ownership probability)."}
+              </p>
               <h2 className="text-base font-bold text-slate-900">
                 {m.found_summary || "Potential match lead"}
               </h2>

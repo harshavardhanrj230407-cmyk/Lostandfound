@@ -495,6 +495,15 @@ CREATE TABLE IF NOT EXISTS matches (
         'pending', 'notified', 'claiming', 'verified', 'rejected', 'manual_confirmed', 'manual_rejected'
     )),
     model_version TEXT NOT NULL DEFAULT 'matchmind-v1',
+    decision_state TEXT NOT NULL DEFAULT 'possible_candidate',
+    embedding_model_id TEXT NOT NULL DEFAULT 'deterministic-384d',
+    llm_provider TEXT NOT NULL DEFAULT 'none',
+    prompt_version TEXT NOT NULL DEFAULT 'rag-compare-v1',
+    retrieval_config_json TEXT NOT NULL DEFAULT '{}',
+    scoring_config_json TEXT NOT NULL DEFAULT '{}',
+    validation_passed INTEGER NOT NULL DEFAULT 1,
+    validation_errors_json TEXT NOT NULL DEFAULT '[]',
+    is_provisional_score INTEGER NOT NULL DEFAULT 1,
     manual_override_by TEXT REFERENCES users(id),
     manual_override_reason TEXT,
     created_at TEXT NOT NULL,
@@ -502,6 +511,33 @@ CREATE TABLE IF NOT EXISTS matches (
     UNIQUE (lost_report_id, found_report_id)
 );
 CREATE INDEX IF NOT EXISTS idx_matches_status ON matches (status, score_total);
+
+CREATE TABLE IF NOT EXISTS match_evidence_records (
+    id TEXT PRIMARY KEY,
+    match_id TEXT REFERENCES matches(id) ON DELETE CASCADE,
+    lost_report_id TEXT NOT NULL REFERENCES lost_reports(id) ON DELETE CASCADE,
+    found_report_id TEXT NOT NULL REFERENCES found_reports(id) ON DELETE CASCADE,
+    evidence_context_json TEXT NOT NULL DEFAULT '{}',
+    attribute_comparisons_json TEXT NOT NULL DEFAULT '[]',
+    contradictions_json TEXT NOT NULL DEFAULT '[]',
+    multimodal_analysis_json TEXT NOT NULL DEFAULT '{}',
+    validation_result_json TEXT NOT NULL DEFAULT '{}',
+    engine_version TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_match_evidence_pair ON match_evidence_records (lost_report_id, found_report_id, created_at);
+
+CREATE TABLE IF NOT EXISTS match_human_reviews (
+    id TEXT PRIMARY KEY,
+    match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+    reviewer_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    reviewer_role TEXT NOT NULL,
+    trigger_reason TEXT NOT NULL,
+    decision TEXT NOT NULL CHECK (decision IN ('confirmed', 'dismissed', 'wrong', 'needs_info')),
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_match_human_reviews_match ON match_human_reviews (match_id, created_at);
 
 CREATE TABLE IF NOT EXISTS claims (
     id TEXT PRIMARY KEY,
@@ -963,6 +999,17 @@ class Database:
             "custody_records": [
                 ("receipt_object_key", "TEXT"),
                 ("collection_centre_id", "TEXT"),
+            ],
+            "matches": [
+                ("decision_state", "TEXT NOT NULL DEFAULT 'possible_candidate'"),
+                ("embedding_model_id", "TEXT NOT NULL DEFAULT 'deterministic-384d'"),
+                ("llm_provider", "TEXT NOT NULL DEFAULT 'none'"),
+                ("prompt_version", "TEXT NOT NULL DEFAULT 'rag-compare-v1'"),
+                ("retrieval_config_json", "TEXT NOT NULL DEFAULT '{}'"),
+                ("scoring_config_json", "TEXT NOT NULL DEFAULT '{}'"),
+                ("validation_passed", "INTEGER NOT NULL DEFAULT 1"),
+                ("validation_errors_json", "TEXT NOT NULL DEFAULT '[]'"),
+                ("is_provisional_score", "INTEGER NOT NULL DEFAULT 1"),
             ],
         }
         for table, cols in add_cols.items():
