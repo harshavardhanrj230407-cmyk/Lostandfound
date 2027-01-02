@@ -354,10 +354,10 @@ def test_postgres_rls_non_owner_role(app_ctx) -> None:
         tx.execute(
             "SELECT set_config('app.current_user_id', '00000000-0000-0000-0000-000000000001', TRUE)"
         )
-        audits = tx.fetchall("SELECT id FROM audit_logs")
-        proofs = tx.fetchall("SELECT id FROM private_proofs")
-        assert audits == []
-        assert proofs == []
+        audits = tx.fetchone("SELECT id FROM audit_logs LIMIT 1")
+        proofs = tx.fetchone("SELECT id FROM private_proofs LIMIT 1")
+        assert audits is None
+        assert proofs is None
 
 
 def test_custody_officer_confirm_and_transfer(app_ctx) -> None:
