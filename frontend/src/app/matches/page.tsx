@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiRequest, ApiError } from "@/lib/api";
+import { CaptchaWidget } from "@/components/CaptchaWidget";
 import { EmptyState, ErrorBanner, LoadingState, PageHeader, StatusBadge } from "@/components/ui";
 
 interface MatchItem {
@@ -24,6 +25,9 @@ export default function MatchesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [startingId, setStartingId] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState(
+    process.env.NEXT_PUBLIC_CAPTCHA_PROVIDER === "turnstile" ? "" : "dev-captcha-token",
+  );
 
   useEffect(() => {
     apiRequest<{ matches: MatchItem[] }>("/api/v1/matches/mine")
@@ -46,7 +50,7 @@ export default function MatchesPage() {
     try {
       const claim = await apiRequest<{ claim_id: string }>("/api/v1/claims/start", {
         method: "POST",
-        body: JSON.stringify({ match_id: matchId, captcha_token: "dev-captcha-token" }),
+        body: JSON.stringify({ match_id: matchId, captcha_token: captchaToken }),
       });
       router.push(`/verification?claimId=${encodeURIComponent(claim.claim_id)}`);
     } catch (err) {
@@ -66,13 +70,22 @@ export default function MatchesPage() {
         description="Matches are leads only. Finder identities, exact holding locations, and private proof details are never revealed here."
       />
       {error ? <ErrorBanner message={error} /> : null}
+      {matches.length > 0 ? (
+        <div className="card max-w-md">
+          <CaptchaWidget
+            inputId="match-claim-captcha"
+            value={captchaToken}
+            onChange={setCaptchaToken}
+          />
+        </div>
+      ) : null}
       {matches.length === 0 ? (
         <EmptyState
           title="No match leads yet"
           description="When an approved lost and found report match on category, text, location, and time, a lead appears here."
           action={
             <Link href="/search" className="btn-secondary">
-              Browse approved listings
+              View My Reports &amp; Matches
             </Link>
           }
         />
@@ -87,10 +100,10 @@ export default function MatchesPage() {
                 <StatusBadge status={m.status} />
               </div>
               <h2 className="text-base font-bold text-slate-900">
-                {m.found_summary || "Potential campus match"}
+                {m.found_summary || "Potential match lead"}
               </h2>
               <p className="text-xs text-slate-600">
-                Area: {m.approx_area_name || "Near campus"} · Distance: {m.distance_km.toFixed(2)} km
+                Area: {m.approx_area_name || "Near reported area"} · Distance: {m.distance_km.toFixed(2)} km
               </p>
               <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
                 <strong>Privacy notice:</strong> This is only a suggested lead. You must answer

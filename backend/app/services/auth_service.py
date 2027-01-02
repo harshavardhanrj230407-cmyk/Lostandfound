@@ -301,6 +301,11 @@ class AuthService:
 
         if user["status"] != "active":
             raise AuthError("Account is suspended or deleted.", status_code=403)
+        if not bool(user.get("is_active", True)):
+            raise AuthError(
+                "Account is deactivated. Reactivate your account before signing in.",
+                status_code=403,
+            )
 
         if not self._c.passwords.verify_password(user["password_hash"], password):
             attempts = int(user["failed_login_attempts"]) + 1
@@ -312,6 +317,22 @@ class AuthService:
             self._c.db.execute(
                 "UPDATE users SET failed_login_attempts = ?, locked_until = ?, updated_at = ? WHERE id = ?",
                 (attempts, locked_until_iso, now.isoformat(), user["id"]),
+            )
+            self._c.db.execute(
+                """
+                INSERT INTO auth_login_events (
+                    id, user_id, email_hmac, success, failure_reason, ip_address, user_agent, suspicious, created_at
+                ) VALUES (?, ?, ?, FALSE, 'bad_password', ?, ?, ?, ?)
+                """,
+                (
+                    str(uuid.uuid4()),
+                    user["id"],
+                    self._c.crypto.blind_index(normalized_email),
+                    ip_address,
+                    (user_agent or "")[:250] or None,
+                    attempts >= 3,
+                    now.isoformat(),
+                ),
             )
             self._c.audit.log(
                 action="auth.login.failed",
@@ -358,6 +379,51 @@ class AuthService:
                 raise AuthError("Invalid MFA code.", status_code=401, extra={"mfa_required": True})
             mfa_verified = True
 
+        # Detect suspicious login (different IP from prior successful login or prior failed attempts)
+        prev_login = self._c.db.fetchone(
+            "SELECT ip_address FROM auth_login_events WHERE user_id = ? AND success = TRUE ORDER BY created_at DESC LIMIT 1",
+            (user["id"],),
+        )
+        suspicious = bool(
+            (
+                prev_login
+                and prev_login.get("ip_address")
+                and ip_address
+                and prev_login["ip_address"] != ip_address
+            )
+            or int(user.get("failed_login_attempts") or 0) >= 2
+        )
+        self._c.db.execute(
+            """
+            INSERT INTO auth_login_events (
+                id, user_id, email_hmac, success, failure_reason, ip_address, user_agent, suspicious, created_at
+            ) VALUES (?, ?, ?, TRUE, NULL, ?, ?, ?, ?)
+            """,
+            (
+                str(uuid.uuid4()),
+                user["id"],
+                self._c.crypto.blind_index(normalized_email),
+                ip_address,
+                (user_agent or "")[:250] or None,
+                suspicious,
+                now.isoformat(),
+            ),
+        )
+        if suspicious:
+            self._c.db.execute(
+                """
+                INSERT INTO notifications (id, user_id, kind, title, body, link_path, created_at)
+                VALUES (?, ?, 'security_alert', ?, ?, '/dashboard', ?)
+                """,
+                (
+                    str(uuid.uuid4()),
+                    user["id"],
+                    "Suspicious sign-in detected",
+                    "A sign-in occurred from a new IP address or after failed attempts. Review your active sessions.",
+                    now.isoformat(),
+                ),
+            )
+
         # Reset lockout counters on successful login
         self._c.db.execute(
             "UPDATE users SET failed_login_attempts = 0, locked_until = NULL, updated_at = ? WHERE id = ?",
@@ -379,12 +445,15 @@ class AuthService:
             actor_role=user["role"],
             ip_address=ip_address,
             user_agent=user_agent,
-            metadata={"mfa_verified": mfa_verified},
+            metadata={"mfa_verified": mfa_verified, "suspicious": suspicious},
         )
         return {
             **tokens,
             "user": self._safe_user_summary(user),
-            "requires_mfa_enrollment": (user["role"] in {"admin", "police"} and not mfa_verified),
+            "requires_mfa_enrollment": (
+                user["role"] in {"admin", "superadmin", "police", "custody_officer"}
+                and not mfa_verified
+            ),
         }
 
     def _issue_session_tokens(
@@ -425,6 +494,29 @@ class AuthService:
             ),
         )
         csrf_token = self._c.csrf.issue_token(session_binding=user_id)
+        try:
+            decoded = self._c.jwt.decode_access_token(access_token)
+            jti = str(decoded.jti or uuid.uuid4())
+        except (ValueError, KeyError, AttributeError):
+            jti = str(uuid.uuid4())
+        self._c.db.execute(
+            """
+            INSERT INTO user_sessions (
+                id, user_id, jti, refresh_token_id, ip_address, user_agent, device_label, created_at, last_seen_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                str(uuid.uuid4()),
+                user_id,
+                jti,
+                refresh_id,
+                ip_address,
+                (user_agent or "")[:250] or None,
+                ((user_agent or "Browser").split("/")[0])[:60],
+                now.isoformat(),
+                now.isoformat(),
+            ),
+        )
         return {
             "access_token": access_token,
             "refresh_token": raw_refresh,
@@ -820,6 +912,257 @@ class AuthService:
             (preferred_language, utcnow().isoformat(), user_id),
         )
         return {"preferred_language": preferred_language}
+
+    def change_password(
+        self,
+        user_id: str,
+        current_password: str,
+        new_password: str,
+        ip_address: str | None = None,
+    ) -> dict[str, Any]:
+        user = self._c.db.fetchone("SELECT * FROM users WHERE id = ?", (user_id,))
+        if not user:
+            raise AuthError("User not found.", status_code=404)
+        if not self._c.passwords.verify_password(user["password_hash"], current_password):
+            raise AuthError("Current password is incorrect.", status_code=401)
+        if len(new_password) < 10:
+            raise AuthError("New password must be at least 10 characters.", status_code=400)
+        now_iso = utcnow().isoformat()
+        new_hash = self._c.passwords.hash_password(new_password)
+        self._c.db.execute(
+            "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
+            (new_hash, now_iso, user_id),
+        )
+        self._c.db.execute(
+            "UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+            (now_iso, user_id),
+        )
+        self._c.db.execute(
+            "UPDATE user_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+            (now_iso, user_id),
+        )
+        self._c.audit.log(
+            action="auth.password.changed",
+            resource_type="user",
+            resource_id=user_id,
+            actor_user_id=user_id,
+            actor_role=user["role"],
+            ip_address=ip_address,
+        )
+        return {"changed": True, "message": "Password updated and active sessions revoked."}
+
+    def list_sessions(self, user_id: str) -> list[dict[str, Any]]:
+        rows = self._c.db.fetchall(
+            """
+            SELECT id, device_label, ip_address, user_agent, created_at, last_seen_at, revoked_at
+            FROM user_sessions
+            WHERE user_id = ?
+            ORDER BY created_at DESC
+            LIMIT 25
+            """,
+            (user_id,),
+        )
+        return [{**r, "active": r["revoked_at"] is None} for r in rows]
+
+    def revoke_session(
+        self, user_id: str, session_id: str, ip_address: str | None = None
+    ) -> dict[str, Any]:
+        sess = self._c.db.fetchone(
+            "SELECT * FROM user_sessions WHERE id = ? AND user_id = ?",
+            (session_id, user_id),
+        )
+        if not sess:
+            raise AuthError("Session not found.", status_code=404)
+        now_iso = utcnow().isoformat()
+        self._c.db.execute(
+            "UPDATE user_sessions SET revoked_at = ? WHERE id = ?",
+            (now_iso, session_id),
+        )
+        if sess.get("refresh_token_id"):
+            self._c.db.execute(
+                "UPDATE refresh_tokens SET revoked_at = ? WHERE id = ?",
+                (now_iso, sess["refresh_token_id"]),
+            )
+        if sess.get("jti"):
+            self._c.db.execute(
+                """
+                INSERT INTO revoked_access_tokens (jti, expires_at) VALUES (?, ?)
+                ON CONFLICT(jti) DO NOTHING
+                """,
+                (sess["jti"], (utcnow() + timedelta(days=1)).isoformat()),
+            )
+        self._c.audit.log(
+            action="auth.session.revoked",
+            resource_type="user_session",
+            resource_id=session_id,
+            actor_user_id=user_id,
+            actor_role="user",
+            ip_address=ip_address,
+        )
+        return {"revoked": True, "session_id": session_id}
+
+    def list_login_history(self, user_id: str) -> list[dict[str, Any]]:
+        rows = self._c.db.fetchall(
+            """
+            SELECT id, success, failure_reason, ip_address, user_agent, suspicious, created_at
+            FROM auth_login_events
+            WHERE user_id = ?
+            ORDER BY created_at DESC
+            LIMIT 30
+            """,
+            (user_id,),
+        )
+        return [
+            {**r, "success": bool(r["success"]), "suspicious": bool(r["suspicious"])} for r in rows
+        ]
+
+    def deactivate_account(
+        self, user_id: str, password: str, ip_address: str | None = None
+    ) -> dict[str, Any]:
+        user = self._c.db.fetchone("SELECT * FROM users WHERE id = ?", (user_id,))
+        if not user:
+            raise AuthError("User not found.", status_code=404)
+        if not self._c.passwords.verify_password(user["password_hash"], password):
+            raise AuthError("Invalid password.", status_code=401)
+        now_iso = utcnow().isoformat()
+        self._c.db.execute(
+            "UPDATE users SET is_active = FALSE, deactivated_at = ?, updated_at = ? WHERE id = ?",
+            (now_iso, now_iso, user_id),
+        )
+        self._c.db.execute(
+            "UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+            (now_iso, user_id),
+        )
+        self._c.db.execute(
+            "UPDATE user_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+            (now_iso, user_id),
+        )
+        self._c.audit.log(
+            action="auth.account.deactivated",
+            resource_type="user",
+            resource_id=user_id,
+            actor_user_id=user_id,
+            actor_role=user["role"],
+            ip_address=ip_address,
+        )
+        return {"deactivated": True}
+
+    def reactivate_account(
+        self, email: str, password: str, ip_address: str | None = None
+    ) -> dict[str, Any]:
+        user = self._c.db.fetchone("SELECT * FROM users WHERE email = ?", (email.strip().lower(),))
+        if not user or not self._c.passwords.verify_password(user["password_hash"], password):
+            raise AuthError("Invalid email or password.", status_code=401)
+        if user["status"] != "active":
+            raise AuthError(
+                "Suspended or deleted accounts cannot be self-reactivated.", status_code=403
+            )
+        now_iso = utcnow().isoformat()
+        self._c.db.execute(
+            "UPDATE users SET is_active = TRUE, deactivated_at = NULL, updated_at = ? WHERE id = ?",
+            (now_iso, user["id"]),
+        )
+        self._c.audit.log(
+            action="auth.account.reactivated",
+            resource_type="user",
+            resource_id=user["id"],
+            actor_user_id=user["id"],
+            actor_role=user["role"],
+            ip_address=ip_address,
+        )
+        return {"reactivated": True}
+
+    def provision_privileged_user(
+        self,
+        *,
+        email: str,
+        full_name: str,
+        role: str,
+        temporary_password: str,
+        state: str | None,
+        district: str | None,
+        station_id: str | None,
+        badge_ref: str | None,
+        actor_user_id: str,
+        actor_role: str,
+        ip_address: str | None = None,
+    ) -> dict[str, Any]:
+        if role not in {"police", "custody_officer", "moderator", "admin", "superadmin"}:
+            raise AuthError("Invalid privileged role.", status_code=400)
+        if role in {"police", "custody_officer"} and (not state or not district or not station_id):
+            raise AuthError(
+                "Police and custody accounts require state, district, and station/centre assignment.",
+                status_code=400,
+            )
+        if len(temporary_password) < 12:
+            raise AuthError("Provisioned password must be at least 12 characters.", status_code=400)
+        normalized_email = email.strip().lower()
+        existing = self._c.db.fetchone("SELECT id FROM users WHERE email = ?", (normalized_email,))
+        if existing:
+            raise AuthError("Account already exists for this email.", status_code=409)
+        now_iso = utcnow().isoformat()
+        user_id = str(uuid.uuid4())
+        pw_hash = self._c.passwords.hash_password(temporary_password)
+        self._c.db.execute(
+            """
+            INSERT INTO users (
+                id, email, email_verified, password_hash, full_name, role,
+                assigned_state, assigned_district, assigned_station_id,
+                is_active, status, created_at, updated_at
+            ) VALUES (?, ?, TRUE, ?, ?, ?, ?, ?, ?, TRUE, 'active', ?, ?)
+            """,
+            (
+                user_id,
+                normalized_email,
+                pw_hash,
+                full_name.strip(),
+                role,
+                state.strip() if state else None,
+                district.strip() if district else None,
+                station_id.strip() if station_id else None,
+                now_iso,
+                now_iso,
+            ),
+        )
+        if role == "police" and station_id:
+            juris = self._c.db.fetchone(
+                "SELECT id FROM police_jurisdictions WHERE id = ?", (station_id.strip(),)
+            )
+            if not juris:
+                raise AuthError("Assigned police station jurisdiction not found.", status_code=404)
+            self._c.db.execute(
+                """
+                INSERT INTO police_officers (
+                    id, user_id, jurisdiction_id, badge_ref, is_active, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, TRUE, ?, ?)
+                """,
+                (
+                    str(uuid.uuid4()),
+                    user_id,
+                    station_id.strip(),
+                    (badge_ref or f"BADGE-{user_id[:6].upper()}").strip(),
+                    now_iso,
+                    now_iso,
+                ),
+            )
+        self._c.audit.log(
+            action="admin.user.provisioned",
+            resource_type="user",
+            resource_id=user_id,
+            actor_user_id=actor_user_id,
+            actor_role=actor_role,
+            ip_address=ip_address,
+            metadata={"role": role, "state": state, "district": district, "station_id": station_id},
+        )
+        return {
+            "id": user_id,
+            "email": normalized_email,
+            "role": role,
+            "assigned_state": state,
+            "assigned_district": district,
+            "assigned_station_id": station_id,
+            "requires_mfa_enrollment": True,
+        }
 
     @staticmethod
     def _safe_user_summary(user: dict[str, Any]) -> dict[str, Any]:

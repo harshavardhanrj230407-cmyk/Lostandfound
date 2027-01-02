@@ -26,8 +26,13 @@ CREATE TABLE IF NOT EXISTS users (
     email_verified INTEGER NOT NULL DEFAULT 0,
     password_hash TEXT NOT NULL,
     full_name TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'venue', 'police', 'moderator', 'admin')),
+    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'venue', 'police', 'custody_officer', 'moderator', 'admin', 'superadmin')),
     preferred_language TEXT NOT NULL DEFAULT 'en' CHECK (preferred_language IN ('en', 'kn', 'hi')),
+    is_active INTEGER NOT NULL DEFAULT 1,
+    deactivated_at TEXT,
+    assigned_state TEXT,
+    assigned_district TEXT,
+    assigned_station_id TEXT,
 
     phone_ciphertext BLOB,
     phone_iv BLOB,
@@ -105,6 +110,33 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_pwd_reset_user ON password_reset_tokens (user_id, created_at);
 
+CREATE TABLE IF NOT EXISTS user_sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    jti TEXT NOT NULL UNIQUE,
+    refresh_token_id TEXT,
+    ip_address TEXT,
+    user_agent TEXT,
+    device_label TEXT,
+    created_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions (user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS auth_login_events (
+    id TEXT PRIMARY KEY,
+    user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    email_hmac TEXT,
+    success INTEGER NOT NULL,
+    failure_reason TEXT,
+    ip_address TEXT,
+    user_agent TEXT,
+    suspicious INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_auth_login_events_user ON auth_login_events (user_id, created_at);
+
 CREATE TABLE IF NOT EXISTS guest_found_reports (
     id TEXT PRIMARY KEY,
     reference_code TEXT NOT NULL UNIQUE,
@@ -118,9 +150,13 @@ CREATE TABLE IF NOT EXISTS guest_found_reports (
     longitude REAL NOT NULL,
     approx_area_name TEXT NOT NULL,
     landmark TEXT,
+    district TEXT,
     city TEXT NOT NULL DEFAULT 'Bengaluru',
+    city_town TEXT,
     state TEXT NOT NULL DEFAULT 'Karnataka',
     country TEXT NOT NULL DEFAULT 'India',
+    location_category TEXT NOT NULL DEFAULT 'other',
+    item_condition TEXT NOT NULL DEFAULT 'unknown',
     held_at_type TEXT NOT NULL CHECK (held_at_type IN ('finder', 'police_station', 'security_desk', 'dropoff_partner')),
     held_at_details_ciphertext BLOB,
     held_at_details_iv BLOB,
@@ -330,6 +366,13 @@ CREATE TABLE IF NOT EXISTS lost_reports (
     longitude REAL NOT NULL,
     search_radius_km REAL NOT NULL DEFAULT 10.0,
     approx_area_name TEXT NOT NULL,
+    reference_code TEXT,
+    state TEXT NOT NULL DEFAULT 'Karnataka',
+    district TEXT,
+    city_town TEXT,
+    location_category TEXT NOT NULL DEFAULT 'other',
+    withdrawn_at TEXT,
+    withdraw_reason TEXT,
     exact_address_ciphertext BLOB,
     exact_address_iv BLOB,
     exact_address_tag BLOB,
@@ -369,6 +412,14 @@ CREATE TABLE IF NOT EXISTS found_reports (
     latitude REAL NOT NULL,
     longitude REAL NOT NULL,
     approx_area_name TEXT NOT NULL,
+    reference_code TEXT,
+    state TEXT NOT NULL DEFAULT 'Karnataka',
+    district TEXT,
+    city_town TEXT,
+    location_category TEXT NOT NULL DEFAULT 'other',
+    item_condition TEXT NOT NULL DEFAULT 'unknown',
+    withdrawn_at TEXT,
+    withdraw_reason TEXT,
     held_at_type TEXT NOT NULL CHECK (held_at_type IN ('finder', 'police_station', 'security_desk', 'dropoff_partner')),
     held_at_details_ciphertext BLOB,
     held_at_details_iv BLOB,
@@ -600,6 +651,7 @@ CREATE TABLE IF NOT EXISTS police_jurisdictions (
     name TEXT NOT NULL,
     station_code TEXT NOT NULL UNIQUE,
     city TEXT NOT NULL DEFAULT 'Bengaluru',
+    district TEXT,
     state TEXT NOT NULL DEFAULT 'Karnataka',
     country TEXT NOT NULL DEFAULT 'India',
     locality_id TEXT REFERENCES localities(id) ON DELETE SET NULL,
@@ -608,6 +660,9 @@ CREATE TABLE IF NOT EXISTS police_jurisdictions (
     radius_km REAL NOT NULL DEFAULT 10.0,
     contact_email TEXT NOT NULL,
     api_mode TEXT NOT NULL DEFAULT 'manual_fallback' CHECK (api_mode IN ('manual_fallback', 'webhook_api')),
+    webhook_url TEXT,
+    station_type TEXT NOT NULL DEFAULT 'police_station',
+    verified INTEGER NOT NULL DEFAULT 1,
     is_active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -628,15 +683,20 @@ CREATE INDEX IF NOT EXISTS idx_police_officers_juris ON police_officers (jurisdi
 CREATE TABLE IF NOT EXISTS police_routings (
     id TEXT PRIMARY KEY,
     lost_report_id TEXT NOT NULL UNIQUE REFERENCES lost_reports(id) ON DELETE CASCADE,
-    jurisdiction_id TEXT NOT NULL REFERENCES police_jurisdictions(id) ON DELETE RESTRICT,
+    jurisdiction_id TEXT REFERENCES police_jurisdictions(id) ON DELETE RESTRICT,
     routing_ref TEXT NOT NULL UNIQUE,
     transmission_mode TEXT NOT NULL DEFAULT 'manual_fallback' CHECK (transmission_mode IN ('manual_fallback', 'webhook_api')),
+    routing_stage TEXT NOT NULL DEFAULT 'internally_routed',
     status TEXT NOT NULL DEFAULT 'pending_manual_submission' CHECK (status IN (
         'queued', 'pending_manual_submission', 'transmitted', 'delivery_failed',
         'acknowledged', 'under_review', 'info_required', 'closed'
     )),
     delivery_attempts INTEGER NOT NULL DEFAULT 0,
     last_error TEXT,
+    idempotency_key TEXT,
+    next_retry_at TEXT,
+    state TEXT,
+    district TEXT,
     acknowledged_by TEXT REFERENCES users(id) ON DELETE SET NULL,
     acknowledged_at TEXT,
     official_case_ref TEXT,
@@ -645,6 +705,19 @@ CREATE TABLE IF NOT EXISTS police_routings (
 );
 CREATE INDEX IF NOT EXISTS idx_police_routings_juris ON police_routings (jurisdiction_id, status);
 CREATE INDEX IF NOT EXISTS idx_police_routings_status ON police_routings (status, created_at);
+
+CREATE TABLE IF NOT EXISTS police_delivery_attempts (
+    id TEXT PRIMARY KEY,
+    routing_id TEXT NOT NULL REFERENCES police_routings(id) ON DELETE CASCADE,
+    attempt_no INTEGER NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    target_url TEXT,
+    http_status INTEGER,
+    response_excerpt TEXT,
+    error_message TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_police_delivery_attempts_routing ON police_delivery_attempts (routing_id, attempt_no);
 
 CREATE TABLE IF NOT EXISTS police_routing_events (
     id TEXT PRIMARY KEY,
@@ -669,6 +742,8 @@ CREATE TABLE IF NOT EXISTS custody_records (
     centre_type TEXT NOT NULL CHECK (centre_type IN ('police_station', 'verified_venue', 'transit_station', 'mall', 'collection_centre')),
     locality TEXT NOT NULL,
     receipt_ref TEXT,
+    receipt_object_key TEXT,
+    collection_centre_id TEXT,
     status TEXT NOT NULL DEFAULT 'declared' CHECK (status IN ('declared', 'acknowledged', 'handed_over', 'rejected')),
     officially_confirmed INTEGER NOT NULL DEFAULT 0,
     confirmed_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
@@ -692,6 +767,46 @@ CREATE TABLE IF NOT EXISTS custody_events (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_custody_events_cid ON custody_events (custody_id, created_at);
+
+CREATE TABLE IF NOT EXISTS custody_transfers (
+    id TEXT PRIMARY KEY,
+    custody_id TEXT NOT NULL REFERENCES custody_records(id) ON DELETE CASCADE,
+    from_centre_id TEXT,
+    to_centre_id TEXT NOT NULL,
+    initiated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    acknowledged_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    transfer_note TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'acknowledged', 'cancelled')),
+    created_at TEXT NOT NULL,
+    acknowledged_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_custody_transfers_custody ON custody_transfers (custody_id, created_at);
+
+CREATE TABLE IF NOT EXISTS claim_proof_uploads (
+    id TEXT PRIMARY KEY,
+    claim_id TEXT NOT NULL REFERENCES claims(id) ON DELETE CASCADE,
+    uploaded_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    object_key TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    scan_status TEXT NOT NULL DEFAULT 'clean',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_claim_proofs_claim ON claim_proof_uploads (claim_id);
+
+CREATE TABLE IF NOT EXISTS notification_deliveries (
+    id TEXT PRIMARY KEY,
+    notification_id TEXT REFERENCES notifications(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    channel TEXT NOT NULL CHECK (channel IN ('in_app', 'email', 'sms')),
+    template_key TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'sent', 'failed', 'skipped')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    idempotency_key TEXT,
+    sent_at TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_notif_deliveries_user ON notification_deliveries (user_id, created_at);
 
 CREATE TABLE IF NOT EXISTS audit_checkpoints (
     id TEXT PRIMARY KEY,
@@ -786,6 +901,7 @@ class Database:
             self._apply_sqlite_public_platform_columns()
             self._apply_sqlite_m2_columns()
             self._apply_sqlite_security_columns()
+            self._apply_sqlite_india_wide_columns()
             self._seed_default_campus_metadata()
             self._seed_public_platform_metadata()
             self._seed_demo_police_jurisdictions()
@@ -797,6 +913,68 @@ class Database:
         }
         if "venue_id" not in existing_custody:
             self.execute("ALTER TABLE custody_records ADD COLUMN venue_id TEXT")
+
+    def _apply_sqlite_india_wide_columns(self) -> None:
+        """Idempotently add India-wide platform columns to existing SQLite databases."""
+        add_cols = {
+            "users": [
+                ("is_active", "INTEGER NOT NULL DEFAULT 1"),
+                ("deactivated_at", "TEXT"),
+                ("assigned_state", "TEXT"),
+                ("assigned_district", "TEXT"),
+                ("assigned_station_id", "TEXT"),
+            ],
+            "lost_reports": [
+                ("reference_code", "TEXT"),
+                ("district", "TEXT"),
+                ("city_town", "TEXT"),
+                ("location_category", "TEXT NOT NULL DEFAULT 'other'"),
+                ("withdrawn_at", "TEXT"),
+                ("withdraw_reason", "TEXT"),
+            ],
+            "found_reports": [
+                ("reference_code", "TEXT"),
+                ("district", "TEXT"),
+                ("city_town", "TEXT"),
+                ("location_category", "TEXT NOT NULL DEFAULT 'other'"),
+                ("item_condition", "TEXT NOT NULL DEFAULT 'unknown'"),
+                ("withdrawn_at", "TEXT"),
+                ("withdraw_reason", "TEXT"),
+            ],
+            "guest_found_reports": [
+                ("district", "TEXT"),
+                ("city_town", "TEXT"),
+                ("location_category", "TEXT NOT NULL DEFAULT 'other'"),
+                ("item_condition", "TEXT NOT NULL DEFAULT 'unknown'"),
+            ],
+            "police_jurisdictions": [
+                ("district", "TEXT"),
+                ("verified", "INTEGER NOT NULL DEFAULT 1"),
+                ("webhook_url", "TEXT"),
+                ("station_type", "TEXT NOT NULL DEFAULT 'police_station'"),
+            ],
+            "police_routings": [
+                ("routing_stage", "TEXT NOT NULL DEFAULT 'internally_routed'"),
+                ("idempotency_key", "TEXT"),
+                ("next_retry_at", "TEXT"),
+                ("state", "TEXT"),
+                ("district", "TEXT"),
+            ],
+            "custody_records": [
+                ("receipt_object_key", "TEXT"),
+                ("collection_centre_id", "TEXT"),
+            ],
+        }
+        for table, cols in add_cols.items():
+            existing = {
+                row["name"]
+                for row in self.fetchall(f"PRAGMA table_info({table})")  # nosec B608 - fixed literal table dict.
+            }
+            for col_name, col_def in cols:
+                if col_name not in existing:
+                    self.execute(
+                        f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def}"  # nosec B608 - fixed literal defs.
+                    )
 
     def _seed_demo_police_jurisdictions(self) -> None:
         """Seed demo/placeholder Bengaluru police jurisdictions (no real personal data)."""

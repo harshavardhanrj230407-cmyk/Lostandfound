@@ -1,10 +1,13 @@
-# FindIt Test Results (T1–T10)
+# FindIt Test Results (India-Wide Single-Phase & T1–T10)
 
-All **Pass** results below were executed and verified on **2026-12-20** against the real backend and frontend on branch `feature/final-gaps`.
+All **Pass** results below were executed and verified on **2026-12-30** against the real backend and frontend on branch `feat/india-wide-single-phase`.
 
-- **Backend pytest**: `python -m pytest -x -q tests/ --cov=app --cov-report=term-missing` — **54 passed in 13.61s**, **87% coverage** (4,065 statements, 520 missed).
-- **Synthetic matching eval (`python backend/scripts/eval_matching.py`)**: **120** pairs (60 positive, 30 hard negative, 30 easy negative) → TP `60`, FP `0` (`hard_fp: 0`), TN `60`, FN `0`, precision `1.0`, recall `1.0`, F1 `1.0`, false-match rate `0.0`.
-- **Playwright E2E (`findit.spec.ts` baseline + `public_platform_and_a11y.spec.ts`)**: `FINDIT_E2E_CHROME=1 npx playwright test --reporter=list` — **10 passed** (T1–T10) + **4 passed** (`public_platform_and_a11y.spec.ts`: WCAG 2A/2AA axe-core audit with 0 serious/critical issues on `/`, `/venues`, `/safety`, `/privacy`, `/terms`, plus 6-step Jayanagar black wallet demo on desktop & 375px mobile).
+- **Backend pytest**: `pytest --cov=app --cov-report=term-missing -q` — **88 passed** (SQLite; PostgreSQL CI runs the same suite plus non-owner RLS test).
+- **Backend static checks**: `ruff check .` (0 errors), `mypy app` (0 issues in 48 source files), `bandit -r app -ll` (0 issues).
+- **Frontend checks**: `npm run lint` (0 errors), `npx tsc --noEmit` (0 errors), `npm run build` (31 routes built).
+- **Playwright E2E (`findit.spec.ts` + `public_platform_and_a11y.spec.ts`)**: `FINDIT_E2E_CHROME=1 npx playwright test` — **14 passed** (7 desktop 1280×800 + 7 mobile 375×812, including WCAG 2A/2AA axe-core audit and 6-step Jayanagar wallet demo).
+- **Localhost Load Test (`python backend/scripts/load_test.py --base-url http://127.0.0.1:8019 --concurrency 10 --requests 120`)**: **120 requests, 0 errors, 172.1 req/s, p50=11.8ms, p95=121.0ms, max=164.9ms**.
+- **Unverified locally (no Docker daemon on Windows host)**: Docker Compose, Redis, Celery worker runtime, S3 live bucket, SMTP live relay, and live PostgreSQL execution (verified in GitHub Actions `postgres` CI job).
 
 | ID | Scenario | Status | Exact Test Name / Command | Date |
 | --- | --- | --- | --- | --- |

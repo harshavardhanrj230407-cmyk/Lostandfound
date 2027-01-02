@@ -1,0 +1,3317 @@
+{
+  "source": "Local Government Directory (LGD), Ministry of Panchayati Raj, Government of India via planemad/india-local-government-directory",
+  "source_urls": [
+    "https://raw.githubusercontent.com/planemad/india-local-government-directory/master/administrative/1-state.csv",
+    "https://raw.githubusercontent.com/planemad/india-local-government-directory/master/administrative/2-district.csv"
+  ],
+  "states_csv_sha256": "e355f4179744d36813031fa75e08e2e72e9b1009b7c3e4604031ffb909eef500",
+  "districts_csv_sha256": "3adf79c6ad6037eb90ccb1f02c7a39d32e21d5f1368c913fdd975db2d53fc2d7",
+  "state_count": 36,
+  "district_count": 763,
+  "states": [
+    {
+      "state_code": "35",
+      "name": "Andaman and Nicobar Islands",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "603",
+          "name": "Nicobars"
+        },
+        {
+          "district_code": "632",
+          "name": "North and Middle Andaman"
+        },
+        {
+          "district_code": "602",
+          "name": "South Andamans"
+        }
+      ]
+    },
+    {
+      "state_code": "28",
+      "name": "Andhra Pradesh",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "745",
+          "name": "Alluri Sitharama Raju"
+        },
+        {
+          "district_code": "744",
+          "name": "Anakapalli"
+        },
+        {
+          "district_code": "502",
+          "name": "Anantapur"
+        },
+        {
+          "district_code": "753",
+          "name": "Annamayya"
+        },
+        {
+          "district_code": "750",
+          "name": "Bapatla"
+        },
+        {
+          "district_code": "503",
+          "name": "Chittoor"
+        },
+        {
+          "district_code": "505",
+          "name": "East Godavari"
+        },
+        {
+          "district_code": "748",
+          "name": "Eluru"
+        },
+        {
+          "district_code": "506",
+          "name": "Guntur"
+        },
+        {
+          "district_code": "746",
+          "name": "Kakinada"
+        },
+        {
+          "district_code": "747",
+          "name": "Konaseema"
+        },
+        {
+          "district_code": "510",
+          "name": "Krishna"
+        },
+        {
+          "district_code": "511",
+          "name": "Kurnool"
+        },
+        {
+          "district_code": "755",
+          "name": "Nandyal"
+        },
+        {
+          "district_code": "749",
+          "name": "Ntr"
+        },
+        {
+          "district_code": "751",
+          "name": "Palnadu"
+        },
+        {
+          "district_code": "743",
+          "name": "Parvathipuram Manyam"
+        },
+        {
+          "district_code": "517",
+          "name": "Prakasam"
+        },
+        {
+          "district_code": "515",
+          "name": "Spsr Nellore"
+        },
+        {
+          "district_code": "754",
+          "name": "Sri Sathya Sai"
+        },
+        {
+          "district_code": "519",
+          "name": "Srikakulam"
+        },
+        {
+          "district_code": "752",
+          "name": "Tirupati"
+        },
+        {
+          "district_code": "520",
+          "name": "Visakhapatanam"
+        },
+        {
+          "district_code": "521",
+          "name": "Vizianagaram"
+        },
+        {
+          "district_code": "523",
+          "name": "West Godavari"
+        },
+        {
+          "district_code": "504",
+          "name": "Y.S.R."
+        }
+      ]
+    },
+    {
+      "state_code": "12",
+      "name": "Arunachal Pradesh",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "628",
+          "name": "Anjaw"
+        },
+        {
+          "district_code": "229",
+          "name": "Changlang"
+        },
+        {
+          "district_code": "230",
+          "name": "Dibang Valley"
+        },
+        {
+          "district_code": "231",
+          "name": "East Kameng"
+        },
+        {
+          "district_code": "232",
+          "name": "East Siang"
+        },
+        {
+          "district_code": "718",
+          "name": "Kamle"
+        },
+        {
+          "district_code": "677",
+          "name": "Kra Daadi"
+        },
+        {
+          "district_code": "233",
+          "name": "Kurung Kumey"
+        },
+        {
+          "district_code": "724",
+          "name": "Leparada"
+        },
+        {
+          "district_code": "234",
+          "name": "Lohit"
+        },
+        {
+          "district_code": "666",
+          "name": "Longding"
+        },
+        {
+          "district_code": "235",
+          "name": "Lower Dibang Valley"
+        },
+        {
+          "district_code": "719",
+          "name": "Lower Siang"
+        },
+        {
+          "district_code": "236",
+          "name": "Lower Subansiri"
+        },
+        {
+          "district_code": "678",
+          "name": "Namsai"
+        },
+        {
+          "district_code": "723",
+          "name": "Pakke Kessang"
+        },
+        {
+          "district_code": "237",
+          "name": "Papum Pare"
+        },
+        {
+          "district_code": "725",
+          "name": "Shi Yomi"
+        },
+        {
+          "district_code": "679",
+          "name": "Siang"
+        },
+        {
+          "district_code": "238",
+          "name": "Tawang"
+        },
+        {
+          "district_code": "239",
+          "name": "Tirap"
+        },
+        {
+          "district_code": "240",
+          "name": "Upper Siang"
+        },
+        {
+          "district_code": "241",
+          "name": "Upper Subansiri"
+        },
+        {
+          "district_code": "242",
+          "name": "West Kameng"
+        },
+        {
+          "district_code": "243",
+          "name": "West Siang"
+        }
+      ]
+    },
+    {
+      "state_code": "18",
+      "name": "Assam",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "739",
+          "name": "Bajali"
+        },
+        {
+          "district_code": "616",
+          "name": "Baksa"
+        },
+        {
+          "district_code": "280",
+          "name": "Barpeta"
+        },
+        {
+          "district_code": "705",
+          "name": "Biswanath"
+        },
+        {
+          "district_code": "281",
+          "name": "Bongaigaon"
+        },
+        {
+          "district_code": "282",
+          "name": "Cachar"
+        },
+        {
+          "district_code": "708",
+          "name": "Charaideo"
+        },
+        {
+          "district_code": "612",
+          "name": "Chirang"
+        },
+        {
+          "district_code": "283",
+          "name": "Darrang"
+        },
+        {
+          "district_code": "284",
+          "name": "Dhemaji"
+        },
+        {
+          "district_code": "285",
+          "name": "Dhubri"
+        },
+        {
+          "district_code": "286",
+          "name": "Dibrugarh"
+        },
+        {
+          "district_code": "299",
+          "name": "Dima Hasao"
+        },
+        {
+          "district_code": "287",
+          "name": "Goalpara"
+        },
+        {
+          "district_code": "288",
+          "name": "Golaghat"
+        },
+        {
+          "district_code": "289",
+          "name": "Hailakandi"
+        },
+        {
+          "district_code": "709",
+          "name": "Hojai"
+        },
+        {
+          "district_code": "290",
+          "name": "Jorhat"
+        },
+        {
+          "district_code": "291",
+          "name": "Kamrup"
+        },
+        {
+          "district_code": "618",
+          "name": "Kamrup Metro"
+        },
+        {
+          "district_code": "292",
+          "name": "Karbi Anglong"
+        },
+        {
+          "district_code": "293",
+          "name": "Karimganj"
+        },
+        {
+          "district_code": "294",
+          "name": "Kokrajhar"
+        },
+        {
+          "district_code": "295",
+          "name": "Lakhimpur"
+        },
+        {
+          "district_code": "706",
+          "name": "Majuli"
+        },
+        {
+          "district_code": "296",
+          "name": "Marigaon"
+        },
+        {
+          "district_code": "297",
+          "name": "Nagaon"
+        },
+        {
+          "district_code": "298",
+          "name": "Nalbari"
+        },
+        {
+          "district_code": "300",
+          "name": "Sivasagar"
+        },
+        {
+          "district_code": "301",
+          "name": "Sonitpur"
+        },
+        {
+          "district_code": "707",
+          "name": "South Salmara Mancachar"
+        },
+        {
+          "district_code": "756",
+          "name": "Tamulpur"
+        },
+        {
+          "district_code": "302",
+          "name": "Tinsukia"
+        },
+        {
+          "district_code": "617",
+          "name": "Udalguri"
+        },
+        {
+          "district_code": "710",
+          "name": "West Karbi Anglong"
+        }
+      ]
+    },
+    {
+      "state_code": "10",
+      "name": "Bihar",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "188",
+          "name": "Araria"
+        },
+        {
+          "district_code": "611",
+          "name": "Arwal"
+        },
+        {
+          "district_code": "189",
+          "name": "Aurangabad"
+        },
+        {
+          "district_code": "190",
+          "name": "Banka"
+        },
+        {
+          "district_code": "191",
+          "name": "Begusarai"
+        },
+        {
+          "district_code": "192",
+          "name": "Bhagalpur"
+        },
+        {
+          "district_code": "193",
+          "name": "Bhojpur"
+        },
+        {
+          "district_code": "194",
+          "name": "Buxar"
+        },
+        {
+          "district_code": "195",
+          "name": "Darbhanga"
+        },
+        {
+          "district_code": "196",
+          "name": "Gaya"
+        },
+        {
+          "district_code": "197",
+          "name": "Gopalganj"
+        },
+        {
+          "district_code": "198",
+          "name": "Jamui"
+        },
+        {
+          "district_code": "199",
+          "name": "Jehanabad"
+        },
+        {
+          "district_code": "200",
+          "name": "Kaimur (Bhabua)"
+        },
+        {
+          "district_code": "201",
+          "name": "Katihar"
+        },
+        {
+          "district_code": "202",
+          "name": "Khagaria"
+        },
+        {
+          "district_code": "203",
+          "name": "Kishanganj"
+        },
+        {
+          "district_code": "204",
+          "name": "Lakhisarai"
+        },
+        {
+          "district_code": "205",
+          "name": "Madhepura"
+        },
+        {
+          "district_code": "206",
+          "name": "Madhubani"
+        },
+        {
+          "district_code": "207",
+          "name": "Munger"
+        },
+        {
+          "district_code": "208",
+          "name": "Muzaffarpur"
+        },
+        {
+          "district_code": "209",
+          "name": "Nalanda"
+        },
+        {
+          "district_code": "210",
+          "name": "Nawada"
+        },
+        {
+          "district_code": "211",
+          "name": "Pashchim Champaran"
+        },
+        {
+          "district_code": "212",
+          "name": "Patna"
+        },
+        {
+          "district_code": "213",
+          "name": "Purbi Champaran"
+        },
+        {
+          "district_code": "214",
+          "name": "Purnia"
+        },
+        {
+          "district_code": "215",
+          "name": "Rohtas"
+        },
+        {
+          "district_code": "216",
+          "name": "Saharsa"
+        },
+        {
+          "district_code": "217",
+          "name": "Samastipur"
+        },
+        {
+          "district_code": "218",
+          "name": "Saran"
+        },
+        {
+          "district_code": "219",
+          "name": "Sheikhpura"
+        },
+        {
+          "district_code": "220",
+          "name": "Sheohar"
+        },
+        {
+          "district_code": "221",
+          "name": "Sitamarhi"
+        },
+        {
+          "district_code": "222",
+          "name": "Siwan"
+        },
+        {
+          "district_code": "223",
+          "name": "Supaul"
+        },
+        {
+          "district_code": "224",
+          "name": "Vaishali"
+        }
+      ]
+    },
+    {
+      "state_code": "4",
+      "name": "Chandigarh",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "44",
+          "name": "Chandigarh"
+        }
+      ]
+    },
+    {
+      "state_code": "22",
+      "name": "Chhattisgarh",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "646",
+          "name": "Balod"
+        },
+        {
+          "district_code": "644",
+          "name": "Baloda Bazar"
+        },
+        {
+          "district_code": "649",
+          "name": "Balrampur"
+        },
+        {
+          "district_code": "374",
+          "name": "Bastar"
+        },
+        {
+          "district_code": "650",
+          "name": "Bemetara"
+        },
+        {
+          "district_code": "636",
+          "name": "Bijapur"
+        },
+        {
+          "district_code": "375",
+          "name": "Bilaspur"
+        },
+        {
+          "district_code": "376",
+          "name": "Dantewada"
+        },
+        {
+          "district_code": "377",
+          "name": "Dhamtari"
+        },
+        {
+          "district_code": "378",
+          "name": "Durg"
+        },
+        {
+          "district_code": "645",
+          "name": "Gariyaband"
+        },
+        {
+          "district_code": "734",
+          "name": "Gaurella Pendra Marwahi"
+        },
+        {
+          "district_code": "379",
+          "name": "Janjgir-Champa"
+        },
+        {
+          "district_code": "380",
+          "name": "Jashpur"
+        },
+        {
+          "district_code": "382",
+          "name": "Kabirdham"
+        },
+        {
+          "district_code": "381",
+          "name": "Kanker"
+        },
+        {
+          "district_code": "759",
+          "name": "Khairgarh Chhuikhadan Gandai"
+        },
+        {
+          "district_code": "643",
+          "name": "Kondagaon"
+        },
+        {
+          "district_code": "383",
+          "name": "Korba"
+        },
+        {
+          "district_code": "384",
+          "name": "Korea"
+        },
+        {
+          "district_code": "385",
+          "name": "Mahasamund"
+        },
+        {
+          "district_code": "760",
+          "name": "Manendragarh Chirimiri Bharatpur"
+        },
+        {
+          "district_code": "761",
+          "name": "Mohla Manpur Ambagarh Chouki"
+        },
+        {
+          "district_code": "647",
+          "name": "Mungeli"
+        },
+        {
+          "district_code": "637",
+          "name": "Narayanpur"
+        },
+        {
+          "district_code": "386",
+          "name": "Raigarh"
+        },
+        {
+          "district_code": "387",
+          "name": "Raipur"
+        },
+        {
+          "district_code": "388",
+          "name": "Rajnandgaon"
+        },
+        {
+          "district_code": "762",
+          "name": "Sakti"
+        },
+        {
+          "district_code": "763",
+          "name": "Sarangarh Bilaigarh"
+        },
+        {
+          "district_code": "642",
+          "name": "Sukma"
+        },
+        {
+          "district_code": "648",
+          "name": "Surajpur"
+        },
+        {
+          "district_code": "389",
+          "name": "Surguja"
+        }
+      ]
+    },
+    {
+      "state_code": "38",
+      "name": "Dadra and Nagar Haveli and Daman and Diu",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "465",
+          "name": "Dadra and Nagar Haveli"
+        },
+        {
+          "district_code": "463",
+          "name": "Daman"
+        },
+        {
+          "district_code": "464",
+          "name": "Diu"
+        }
+      ]
+    },
+    {
+      "state_code": "7",
+      "name": "Delhi",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "77",
+          "name": "Central"
+        },
+        {
+          "district_code": "78",
+          "name": "East"
+        },
+        {
+          "district_code": "79",
+          "name": "New Delhi"
+        },
+        {
+          "district_code": "80",
+          "name": "North"
+        },
+        {
+          "district_code": "81",
+          "name": "North East"
+        },
+        {
+          "district_code": "82",
+          "name": "North West"
+        },
+        {
+          "district_code": "671",
+          "name": "Shahdara"
+        },
+        {
+          "district_code": "83",
+          "name": "South"
+        },
+        {
+          "district_code": "670",
+          "name": "South East"
+        },
+        {
+          "district_code": "84",
+          "name": "South West"
+        },
+        {
+          "district_code": "85",
+          "name": "West"
+        }
+      ]
+    },
+    {
+      "state_code": "30",
+      "name": "Goa",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "551",
+          "name": "North Goa"
+        },
+        {
+          "district_code": "552",
+          "name": "South Goa"
+        }
+      ]
+    },
+    {
+      "state_code": "24",
+      "name": "Gujarat",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "438",
+          "name": "Ahmadabad"
+        },
+        {
+          "district_code": "439",
+          "name": "Amreli"
+        },
+        {
+          "district_code": "440",
+          "name": "Anand"
+        },
+        {
+          "district_code": "672",
+          "name": "Arvalli"
+        },
+        {
+          "district_code": "441",
+          "name": "Banas Kantha"
+        },
+        {
+          "district_code": "442",
+          "name": "Bharuch"
+        },
+        {
+          "district_code": "443",
+          "name": "Bhavnagar"
+        },
+        {
+          "district_code": "676",
+          "name": "Botad"
+        },
+        {
+          "district_code": "668",
+          "name": "Chhotaudepur"
+        },
+        {
+          "district_code": "444",
+          "name": "Dang"
+        },
+        {
+          "district_code": "674",
+          "name": "Devbhumi Dwarka"
+        },
+        {
+          "district_code": "445",
+          "name": "Dohad"
+        },
+        {
+          "district_code": "446",
+          "name": "Gandhinagar"
+        },
+        {
+          "district_code": "675",
+          "name": "Gir Somnath"
+        },
+        {
+          "district_code": "447",
+          "name": "Jamnagar"
+        },
+        {
+          "district_code": "448",
+          "name": "Junagadh"
+        },
+        {
+          "district_code": "449",
+          "name": "Kachchh"
+        },
+        {
+          "district_code": "450",
+          "name": "Kheda"
+        },
+        {
+          "district_code": "451",
+          "name": "Mahesana"
+        },
+        {
+          "district_code": "669",
+          "name": "Mahisagar"
+        },
+        {
+          "district_code": "673",
+          "name": "Morbi"
+        },
+        {
+          "district_code": "452",
+          "name": "Narmada"
+        },
+        {
+          "district_code": "453",
+          "name": "Navsari"
+        },
+        {
+          "district_code": "454",
+          "name": "Panch Mahals"
+        },
+        {
+          "district_code": "455",
+          "name": "Patan"
+        },
+        {
+          "district_code": "456",
+          "name": "Porbandar"
+        },
+        {
+          "district_code": "457",
+          "name": "Rajkot"
+        },
+        {
+          "district_code": "458",
+          "name": "Sabar Kantha"
+        },
+        {
+          "district_code": "459",
+          "name": "Surat"
+        },
+        {
+          "district_code": "460",
+          "name": "Surendranagar"
+        },
+        {
+          "district_code": "641",
+          "name": "Tapi"
+        },
+        {
+          "district_code": "461",
+          "name": "Vadodara"
+        },
+        {
+          "district_code": "462",
+          "name": "Valsad"
+        }
+      ]
+    },
+    {
+      "state_code": "6",
+      "name": "Haryana",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "58",
+          "name": "Ambala"
+        },
+        {
+          "district_code": "59",
+          "name": "Bhiwani"
+        },
+        {
+          "district_code": "701",
+          "name": "Charki Dadri"
+        },
+        {
+          "district_code": "60",
+          "name": "Faridabad"
+        },
+        {
+          "district_code": "61",
+          "name": "Fatehabad"
+        },
+        {
+          "district_code": "62",
+          "name": "Gurugram"
+        },
+        {
+          "district_code": "63",
+          "name": "Hisar"
+        },
+        {
+          "district_code": "64",
+          "name": "Jhajjar"
+        },
+        {
+          "district_code": "65",
+          "name": "Jind"
+        },
+        {
+          "district_code": "66",
+          "name": "Kaithal"
+        },
+        {
+          "district_code": "67",
+          "name": "Karnal"
+        },
+        {
+          "district_code": "68",
+          "name": "Kurukshetra"
+        },
+        {
+          "district_code": "69",
+          "name": "Mahendragarh"
+        },
+        {
+          "district_code": "604",
+          "name": "Nuh"
+        },
+        {
+          "district_code": "619",
+          "name": "Palwal"
+        },
+        {
+          "district_code": "70",
+          "name": "Panchkula"
+        },
+        {
+          "district_code": "71",
+          "name": "Panipat"
+        },
+        {
+          "district_code": "72",
+          "name": "Rewari"
+        },
+        {
+          "district_code": "73",
+          "name": "Rohtak"
+        },
+        {
+          "district_code": "74",
+          "name": "Sirsa"
+        },
+        {
+          "district_code": "75",
+          "name": "Sonipat"
+        },
+        {
+          "district_code": "76",
+          "name": "Yamunanagar"
+        }
+      ]
+    },
+    {
+      "state_code": "2",
+      "name": "Himachal Pradesh",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "15",
+          "name": "Bilaspur"
+        },
+        {
+          "district_code": "16",
+          "name": "Chamba"
+        },
+        {
+          "district_code": "17",
+          "name": "Hamirpur"
+        },
+        {
+          "district_code": "18",
+          "name": "Kangra"
+        },
+        {
+          "district_code": "19",
+          "name": "Kinnaur"
+        },
+        {
+          "district_code": "20",
+          "name": "Kullu"
+        },
+        {
+          "district_code": "21",
+          "name": "Lahul and Spiti"
+        },
+        {
+          "district_code": "22",
+          "name": "Mandi"
+        },
+        {
+          "district_code": "23",
+          "name": "Shimla"
+        },
+        {
+          "district_code": "24",
+          "name": "Sirmaur"
+        },
+        {
+          "district_code": "25",
+          "name": "Solan"
+        },
+        {
+          "district_code": "26",
+          "name": "Una"
+        }
+      ]
+    },
+    {
+      "state_code": "1",
+      "name": "Jammu and Kashmir",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "1",
+          "name": "Anantnag"
+        },
+        {
+          "district_code": "623",
+          "name": "Bandipora"
+        },
+        {
+          "district_code": "3",
+          "name": "Baramulla"
+        },
+        {
+          "district_code": "2",
+          "name": "Budgam"
+        },
+        {
+          "district_code": "4",
+          "name": "Doda"
+        },
+        {
+          "district_code": "626",
+          "name": "Ganderbal"
+        },
+        {
+          "district_code": "5",
+          "name": "Jammu"
+        },
+        {
+          "district_code": "7",
+          "name": "Kathua"
+        },
+        {
+          "district_code": "620",
+          "name": "Kishtwar"
+        },
+        {
+          "district_code": "622",
+          "name": "Kulgam"
+        },
+        {
+          "district_code": "8",
+          "name": "Kupwara"
+        },
+        {
+          "district_code": "10",
+          "name": "Poonch"
+        },
+        {
+          "district_code": "11",
+          "name": "Pulwama"
+        },
+        {
+          "district_code": "12",
+          "name": "Rajouri"
+        },
+        {
+          "district_code": "621",
+          "name": "Ramban"
+        },
+        {
+          "district_code": "627",
+          "name": "Reasi"
+        },
+        {
+          "district_code": "624",
+          "name": "Samba"
+        },
+        {
+          "district_code": "625",
+          "name": "Shopian"
+        },
+        {
+          "district_code": "13",
+          "name": "Srinagar"
+        },
+        {
+          "district_code": "14",
+          "name": "Udhampur"
+        }
+      ]
+    },
+    {
+      "state_code": "20",
+      "name": "Jharkhand",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "322",
+          "name": "Bokaro"
+        },
+        {
+          "district_code": "323",
+          "name": "Chatra"
+        },
+        {
+          "district_code": "324",
+          "name": "Deoghar"
+        },
+        {
+          "district_code": "325",
+          "name": "Dhanbad"
+        },
+        {
+          "district_code": "326",
+          "name": "Dumka"
+        },
+        {
+          "district_code": "327",
+          "name": "East Singhbum"
+        },
+        {
+          "district_code": "328",
+          "name": "Garhwa"
+        },
+        {
+          "district_code": "329",
+          "name": "Giridih"
+        },
+        {
+          "district_code": "330",
+          "name": "Godda"
+        },
+        {
+          "district_code": "331",
+          "name": "Gumla"
+        },
+        {
+          "district_code": "332",
+          "name": "Hazaribagh"
+        },
+        {
+          "district_code": "333",
+          "name": "Jamtara"
+        },
+        {
+          "district_code": "606",
+          "name": "Khunti"
+        },
+        {
+          "district_code": "334",
+          "name": "Koderma"
+        },
+        {
+          "district_code": "335",
+          "name": "Latehar"
+        },
+        {
+          "district_code": "336",
+          "name": "Lohardaga"
+        },
+        {
+          "district_code": "337",
+          "name": "Pakur"
+        },
+        {
+          "district_code": "338",
+          "name": "Palamu"
+        },
+        {
+          "district_code": "607",
+          "name": "Ramgarh"
+        },
+        {
+          "district_code": "339",
+          "name": "Ranchi"
+        },
+        {
+          "district_code": "340",
+          "name": "Sahebganj"
+        },
+        {
+          "district_code": "341",
+          "name": "Saraikela Kharsawan"
+        },
+        {
+          "district_code": "342",
+          "name": "Simdega"
+        },
+        {
+          "district_code": "343",
+          "name": "West Singhbhum"
+        }
+      ]
+    },
+    {
+      "state_code": "29",
+      "name": "Karnataka",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "524",
+          "name": "Bagalkote"
+        },
+        {
+          "district_code": "528",
+          "name": "Ballari"
+        },
+        {
+          "district_code": "527",
+          "name": "Belagavi"
+        },
+        {
+          "district_code": "526",
+          "name": "Bengaluru Rural"
+        },
+        {
+          "district_code": "525",
+          "name": "Bengaluru Urban"
+        },
+        {
+          "district_code": "529",
+          "name": "Bidar"
+        },
+        {
+          "district_code": "531",
+          "name": "Chamarajanagara"
+        },
+        {
+          "district_code": "630",
+          "name": "Chikkaballapura"
+        },
+        {
+          "district_code": "532",
+          "name": "Chikkamagaluru"
+        },
+        {
+          "district_code": "533",
+          "name": "Chitradurga"
+        },
+        {
+          "district_code": "534",
+          "name": "Dakshina Kannada"
+        },
+        {
+          "district_code": "535",
+          "name": "Davangere"
+        },
+        {
+          "district_code": "536",
+          "name": "Dharwad"
+        },
+        {
+          "district_code": "537",
+          "name": "Gadag"
+        },
+        {
+          "district_code": "539",
+          "name": "Hassan"
+        },
+        {
+          "district_code": "540",
+          "name": "Haveri"
+        },
+        {
+          "district_code": "538",
+          "name": "Kalaburagi"
+        },
+        {
+          "district_code": "541",
+          "name": "Kodagu"
+        },
+        {
+          "district_code": "542",
+          "name": "Kolar"
+        },
+        {
+          "district_code": "543",
+          "name": "Koppal"
+        },
+        {
+          "district_code": "544",
+          "name": "Mandya"
+        },
+        {
+          "district_code": "545",
+          "name": "Mysuru"
+        },
+        {
+          "district_code": "546",
+          "name": "Raichur"
+        },
+        {
+          "district_code": "631",
+          "name": "Ramanagara"
+        },
+        {
+          "district_code": "547",
+          "name": "Shivamogga"
+        },
+        {
+          "district_code": "548",
+          "name": "Tumakuru"
+        },
+        {
+          "district_code": "549",
+          "name": "Udupi"
+        },
+        {
+          "district_code": "550",
+          "name": "Uttara Kannada"
+        },
+        {
+          "district_code": "738",
+          "name": "Vijayanagar"
+        },
+        {
+          "district_code": "530",
+          "name": "Vijayapura"
+        },
+        {
+          "district_code": "635",
+          "name": "Yadgir"
+        }
+      ]
+    },
+    {
+      "state_code": "32",
+      "name": "Kerala",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "554",
+          "name": "Alappuzha"
+        },
+        {
+          "district_code": "555",
+          "name": "Ernakulam"
+        },
+        {
+          "district_code": "556",
+          "name": "Idukki"
+        },
+        {
+          "district_code": "557",
+          "name": "Kannur"
+        },
+        {
+          "district_code": "558",
+          "name": "Kasaragod"
+        },
+        {
+          "district_code": "559",
+          "name": "Kollam"
+        },
+        {
+          "district_code": "560",
+          "name": "Kottayam"
+        },
+        {
+          "district_code": "561",
+          "name": "Kozhikode"
+        },
+        {
+          "district_code": "562",
+          "name": "Malappuram"
+        },
+        {
+          "district_code": "563",
+          "name": "Palakkad"
+        },
+        {
+          "district_code": "564",
+          "name": "Pathanamthitta"
+        },
+        {
+          "district_code": "565",
+          "name": "Thiruvananthapuram"
+        },
+        {
+          "district_code": "566",
+          "name": "Thrissur"
+        },
+        {
+          "district_code": "567",
+          "name": "Wayanad"
+        }
+      ]
+    },
+    {
+      "state_code": "37",
+      "name": "Ladakh",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "6",
+          "name": "Kargil"
+        },
+        {
+          "district_code": "9",
+          "name": "Leh Ladakh"
+        }
+      ]
+    },
+    {
+      "state_code": "31",
+      "name": "Lakshadweep",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "553",
+          "name": "Lakshadweep District"
+        }
+      ]
+    },
+    {
+      "state_code": "23",
+      "name": "Madhya Pradesh",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "667",
+          "name": "Agar Malwa"
+        },
+        {
+          "district_code": "639",
+          "name": "Alirajpur"
+        },
+        {
+          "district_code": "390",
+          "name": "Anuppur"
+        },
+        {
+          "district_code": "391",
+          "name": "Ashoknagar"
+        },
+        {
+          "district_code": "392",
+          "name": "Balaghat"
+        },
+        {
+          "district_code": "393",
+          "name": "Barwani"
+        },
+        {
+          "district_code": "394",
+          "name": "Betul"
+        },
+        {
+          "district_code": "395",
+          "name": "Bhind"
+        },
+        {
+          "district_code": "396",
+          "name": "Bhopal"
+        },
+        {
+          "district_code": "397",
+          "name": "Burhanpur"
+        },
+        {
+          "district_code": "398",
+          "name": "Chhatarpur"
+        },
+        {
+          "district_code": "399",
+          "name": "Chhindwara"
+        },
+        {
+          "district_code": "400",
+          "name": "Damoh"
+        },
+        {
+          "district_code": "401",
+          "name": "Datia"
+        },
+        {
+          "district_code": "402",
+          "name": "Dewas"
+        },
+        {
+          "district_code": "403",
+          "name": "Dhar"
+        },
+        {
+          "district_code": "404",
+          "name": "Dindori"
+        },
+        {
+          "district_code": "405",
+          "name": "East Nimar"
+        },
+        {
+          "district_code": "406",
+          "name": "Guna"
+        },
+        {
+          "district_code": "407",
+          "name": "Gwalior"
+        },
+        {
+          "district_code": "408",
+          "name": "Harda"
+        },
+        {
+          "district_code": "410",
+          "name": "Indore"
+        },
+        {
+          "district_code": "411",
+          "name": "Jabalpur"
+        },
+        {
+          "district_code": "412",
+          "name": "Jhabua"
+        },
+        {
+          "district_code": "413",
+          "name": "Katni"
+        },
+        {
+          "district_code": "414",
+          "name": "Khargone"
+        },
+        {
+          "district_code": "415",
+          "name": "Mandla"
+        },
+        {
+          "district_code": "416",
+          "name": "Mandsaur"
+        },
+        {
+          "district_code": "417",
+          "name": "Morena"
+        },
+        {
+          "district_code": "409",
+          "name": "Narmadapuram"
+        },
+        {
+          "district_code": "418",
+          "name": "Narsinghpur"
+        },
+        {
+          "district_code": "419",
+          "name": "Neemuch"
+        },
+        {
+          "district_code": "722",
+          "name": "Niwari"
+        },
+        {
+          "district_code": "420",
+          "name": "Panna"
+        },
+        {
+          "district_code": "421",
+          "name": "Raisen"
+        },
+        {
+          "district_code": "422",
+          "name": "Rajgarh"
+        },
+        {
+          "district_code": "423",
+          "name": "Ratlam"
+        },
+        {
+          "district_code": "424",
+          "name": "Rewa"
+        },
+        {
+          "district_code": "425",
+          "name": "Sagar"
+        },
+        {
+          "district_code": "426",
+          "name": "Satna"
+        },
+        {
+          "district_code": "427",
+          "name": "Sehore"
+        },
+        {
+          "district_code": "428",
+          "name": "Seoni"
+        },
+        {
+          "district_code": "429",
+          "name": "Shahdol"
+        },
+        {
+          "district_code": "430",
+          "name": "Shajapur"
+        },
+        {
+          "district_code": "431",
+          "name": "Sheopur"
+        },
+        {
+          "district_code": "432",
+          "name": "Shivpuri"
+        },
+        {
+          "district_code": "433",
+          "name": "Sidhi"
+        },
+        {
+          "district_code": "638",
+          "name": "Singrauli"
+        },
+        {
+          "district_code": "434",
+          "name": "Tikamgarh"
+        },
+        {
+          "district_code": "435",
+          "name": "Ujjain"
+        },
+        {
+          "district_code": "436",
+          "name": "Umaria"
+        },
+        {
+          "district_code": "437",
+          "name": "Vidisha"
+        }
+      ]
+    },
+    {
+      "state_code": "27",
+      "name": "Maharashtra",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "466",
+          "name": "Ahmednagar"
+        },
+        {
+          "district_code": "467",
+          "name": "Akola"
+        },
+        {
+          "district_code": "468",
+          "name": "Amravati"
+        },
+        {
+          "district_code": "469",
+          "name": "Aurangabad"
+        },
+        {
+          "district_code": "470",
+          "name": "Beed"
+        },
+        {
+          "district_code": "471",
+          "name": "Bhandara"
+        },
+        {
+          "district_code": "472",
+          "name": "Buldhana"
+        },
+        {
+          "district_code": "473",
+          "name": "Chandrapur"
+        },
+        {
+          "district_code": "474",
+          "name": "Dhule"
+        },
+        {
+          "district_code": "475",
+          "name": "Gadchiroli"
+        },
+        {
+          "district_code": "476",
+          "name": "Gondia"
+        },
+        {
+          "district_code": "477",
+          "name": "Hingoli"
+        },
+        {
+          "district_code": "478",
+          "name": "Jalgaon"
+        },
+        {
+          "district_code": "479",
+          "name": "Jalna"
+        },
+        {
+          "district_code": "480",
+          "name": "Kolhapur"
+        },
+        {
+          "district_code": "481",
+          "name": "Latur"
+        },
+        {
+          "district_code": "482",
+          "name": "Mumbai"
+        },
+        {
+          "district_code": "483",
+          "name": "Mumbai Suburban"
+        },
+        {
+          "district_code": "484",
+          "name": "Nagpur"
+        },
+        {
+          "district_code": "485",
+          "name": "Nanded"
+        },
+        {
+          "district_code": "486",
+          "name": "Nandurbar"
+        },
+        {
+          "district_code": "487",
+          "name": "Nashik"
+        },
+        {
+          "district_code": "488",
+          "name": "Osmanabad"
+        },
+        {
+          "district_code": "665",
+          "name": "Palghar"
+        },
+        {
+          "district_code": "489",
+          "name": "Parbhani"
+        },
+        {
+          "district_code": "490",
+          "name": "Pune"
+        },
+        {
+          "district_code": "491",
+          "name": "Raigad"
+        },
+        {
+          "district_code": "492",
+          "name": "Ratnagiri"
+        },
+        {
+          "district_code": "493",
+          "name": "Sangli"
+        },
+        {
+          "district_code": "494",
+          "name": "Satara"
+        },
+        {
+          "district_code": "495",
+          "name": "Sindhudurg"
+        },
+        {
+          "district_code": "496",
+          "name": "Solapur"
+        },
+        {
+          "district_code": "497",
+          "name": "Thane"
+        },
+        {
+          "district_code": "498",
+          "name": "Wardha"
+        },
+        {
+          "district_code": "499",
+          "name": "Washim"
+        },
+        {
+          "district_code": "500",
+          "name": "Yavatmal"
+        }
+      ]
+    },
+    {
+      "state_code": "14",
+      "name": "Manipur",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "252",
+          "name": "Bishnupur"
+        },
+        {
+          "district_code": "253",
+          "name": "Chandel"
+        },
+        {
+          "district_code": "254",
+          "name": "Churachandpur"
+        },
+        {
+          "district_code": "255",
+          "name": "Imphal East"
+        },
+        {
+          "district_code": "256",
+          "name": "Imphal West"
+        },
+        {
+          "district_code": "713",
+          "name": "Jiribam"
+        },
+        {
+          "district_code": "711",
+          "name": "Kakching"
+        },
+        {
+          "district_code": "717",
+          "name": "Kamjong"
+        },
+        {
+          "district_code": "712",
+          "name": "Kangpokpi"
+        },
+        {
+          "district_code": "714",
+          "name": "Noney"
+        },
+        {
+          "district_code": "715",
+          "name": "Pherzawl"
+        },
+        {
+          "district_code": "257",
+          "name": "Senapati"
+        },
+        {
+          "district_code": "258",
+          "name": "Tamenglong"
+        },
+        {
+          "district_code": "716",
+          "name": "Tengnoupal"
+        },
+        {
+          "district_code": "259",
+          "name": "Thoubal"
+        },
+        {
+          "district_code": "260",
+          "name": "Ukhrul"
+        }
+      ]
+    },
+    {
+      "state_code": "17",
+      "name": "Meghalaya",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "273",
+          "name": "East Garo Hills"
+        },
+        {
+          "district_code": "657",
+          "name": "East Jaintia Hills"
+        },
+        {
+          "district_code": "274",
+          "name": "East Khasi Hills"
+        },
+        {
+          "district_code": "740",
+          "name": "Eastern West Khasi Hills"
+        },
+        {
+          "district_code": "656",
+          "name": "North Garo Hills"
+        },
+        {
+          "district_code": "276",
+          "name": "Ri Bhoi"
+        },
+        {
+          "district_code": "277",
+          "name": "South Garo Hills"
+        },
+        {
+          "district_code": "663",
+          "name": "South West Garo Hills"
+        },
+        {
+          "district_code": "658",
+          "name": "South West Khasi Hills"
+        },
+        {
+          "district_code": "278",
+          "name": "West Garo Hills"
+        },
+        {
+          "district_code": "275",
+          "name": "West Jaintia Hills"
+        },
+        {
+          "district_code": "279",
+          "name": "West Khasi Hills"
+        }
+      ]
+    },
+    {
+      "state_code": "15",
+      "name": "Mizoram",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "261",
+          "name": "Aizawl"
+        },
+        {
+          "district_code": "262",
+          "name": "Champhai"
+        },
+        {
+          "district_code": "726",
+          "name": "Hnahthial"
+        },
+        {
+          "district_code": "728",
+          "name": "Khawzawl"
+        },
+        {
+          "district_code": "263",
+          "name": "Kolasib"
+        },
+        {
+          "district_code": "264",
+          "name": "Lawngtlai"
+        },
+        {
+          "district_code": "265",
+          "name": "Lunglei"
+        },
+        {
+          "district_code": "266",
+          "name": "Mamit"
+        },
+        {
+          "district_code": "267",
+          "name": "Saiha"
+        },
+        {
+          "district_code": "727",
+          "name": "Saitual"
+        },
+        {
+          "district_code": "268",
+          "name": "Serchhip"
+        }
+      ]
+    },
+    {
+      "state_code": "13",
+      "name": "Nagaland",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "758",
+          "name": "Chumoukedima"
+        },
+        {
+          "district_code": "244",
+          "name": "Dimapur"
+        },
+        {
+          "district_code": "614",
+          "name": "Kiphire"
+        },
+        {
+          "district_code": "245",
+          "name": "Kohima"
+        },
+        {
+          "district_code": "615",
+          "name": "Longleng"
+        },
+        {
+          "district_code": "246",
+          "name": "Mokokchung"
+        },
+        {
+          "district_code": "247",
+          "name": "Mon"
+        },
+        {
+          "district_code": "736",
+          "name": "Noklak"
+        },
+        {
+          "district_code": "613",
+          "name": "Peren"
+        },
+        {
+          "district_code": "248",
+          "name": "Phek"
+        },
+        {
+          "district_code": "757",
+          "name": "Tseminyu"
+        },
+        {
+          "district_code": "249",
+          "name": "Tuensang"
+        },
+        {
+          "district_code": "250",
+          "name": "Wokha"
+        },
+        {
+          "district_code": "251",
+          "name": "Zunheboto"
+        }
+      ]
+    },
+    {
+      "state_code": "21",
+      "name": "Odisha",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "344",
+          "name": "Anugul"
+        },
+        {
+          "district_code": "345",
+          "name": "Balangir"
+        },
+        {
+          "district_code": "346",
+          "name": "Baleshwar"
+        },
+        {
+          "district_code": "347",
+          "name": "Bargarh"
+        },
+        {
+          "district_code": "348",
+          "name": "Bhadrak"
+        },
+        {
+          "district_code": "349",
+          "name": "Boudh"
+        },
+        {
+          "district_code": "350",
+          "name": "Cuttack"
+        },
+        {
+          "district_code": "351",
+          "name": "Deogarh"
+        },
+        {
+          "district_code": "352",
+          "name": "Dhenkanal"
+        },
+        {
+          "district_code": "353",
+          "name": "Gajapati"
+        },
+        {
+          "district_code": "354",
+          "name": "Ganjam"
+        },
+        {
+          "district_code": "355",
+          "name": "Jagatsinghapur"
+        },
+        {
+          "district_code": "356",
+          "name": "Jajapur"
+        },
+        {
+          "district_code": "357",
+          "name": "Jharsuguda"
+        },
+        {
+          "district_code": "358",
+          "name": "Kalahandi"
+        },
+        {
+          "district_code": "359",
+          "name": "Kandhamal"
+        },
+        {
+          "district_code": "360",
+          "name": "Kendrapara"
+        },
+        {
+          "district_code": "361",
+          "name": "Kendujhar"
+        },
+        {
+          "district_code": "362",
+          "name": "Khordha"
+        },
+        {
+          "district_code": "363",
+          "name": "Koraput"
+        },
+        {
+          "district_code": "364",
+          "name": "Malkangiri"
+        },
+        {
+          "district_code": "365",
+          "name": "Mayurbhanj"
+        },
+        {
+          "district_code": "366",
+          "name": "Nabarangpur"
+        },
+        {
+          "district_code": "367",
+          "name": "Nayagarh"
+        },
+        {
+          "district_code": "368",
+          "name": "Nuapada"
+        },
+        {
+          "district_code": "369",
+          "name": "Puri"
+        },
+        {
+          "district_code": "370",
+          "name": "Rayagada"
+        },
+        {
+          "district_code": "371",
+          "name": "Sambalpur"
+        },
+        {
+          "district_code": "372",
+          "name": "Sonepur"
+        },
+        {
+          "district_code": "373",
+          "name": "Sundargarh"
+        }
+      ]
+    },
+    {
+      "state_code": "34",
+      "name": "Puducherry",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "598",
+          "name": "Karaikal"
+        },
+        {
+          "district_code": "599",
+          "name": "Mahe"
+        },
+        {
+          "district_code": "600",
+          "name": "Pondicherry"
+        },
+        {
+          "district_code": "601",
+          "name": "Yanam"
+        }
+      ]
+    },
+    {
+      "state_code": "3",
+      "name": "Punjab",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "27",
+          "name": "Amritsar"
+        },
+        {
+          "district_code": "605",
+          "name": "Barnala"
+        },
+        {
+          "district_code": "28",
+          "name": "Bathinda"
+        },
+        {
+          "district_code": "29",
+          "name": "Faridkot"
+        },
+        {
+          "district_code": "30",
+          "name": "Fatehgarh Sahib"
+        },
+        {
+          "district_code": "651",
+          "name": "Fazilka"
+        },
+        {
+          "district_code": "31",
+          "name": "Ferozepur"
+        },
+        {
+          "district_code": "32",
+          "name": "Gurdaspur"
+        },
+        {
+          "district_code": "33",
+          "name": "Hoshiarpur"
+        },
+        {
+          "district_code": "34",
+          "name": "Jalandhar"
+        },
+        {
+          "district_code": "35",
+          "name": "Kapurthala"
+        },
+        {
+          "district_code": "36",
+          "name": "Ludhiana"
+        },
+        {
+          "district_code": "737",
+          "name": "Malerkotla"
+        },
+        {
+          "district_code": "37",
+          "name": "Mansa"
+        },
+        {
+          "district_code": "38",
+          "name": "Moga"
+        },
+        {
+          "district_code": "662",
+          "name": "Pathankot"
+        },
+        {
+          "district_code": "41",
+          "name": "Patiala"
+        },
+        {
+          "district_code": "42",
+          "name": "Rupnagar"
+        },
+        {
+          "district_code": "608",
+          "name": "S.A.S Nagar"
+        },
+        {
+          "district_code": "43",
+          "name": "Sangrur"
+        },
+        {
+          "district_code": "40",
+          "name": "Shahid Bhagat Singh Nagar"
+        },
+        {
+          "district_code": "39",
+          "name": "Sri Muktsar Sahib"
+        },
+        {
+          "district_code": "609",
+          "name": "Tarn Taran"
+        }
+      ]
+    },
+    {
+      "state_code": "8",
+      "name": "Rajasthan",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "86",
+          "name": "Ajmer"
+        },
+        {
+          "district_code": "87",
+          "name": "Alwar"
+        },
+        {
+          "district_code": "88",
+          "name": "Banswara"
+        },
+        {
+          "district_code": "89",
+          "name": "Baran"
+        },
+        {
+          "district_code": "90",
+          "name": "Barmer"
+        },
+        {
+          "district_code": "91",
+          "name": "Bharatpur"
+        },
+        {
+          "district_code": "92",
+          "name": "Bhilwara"
+        },
+        {
+          "district_code": "93",
+          "name": "Bikaner"
+        },
+        {
+          "district_code": "94",
+          "name": "Bundi"
+        },
+        {
+          "district_code": "95",
+          "name": "Chittorgarh"
+        },
+        {
+          "district_code": "96",
+          "name": "Churu"
+        },
+        {
+          "district_code": "97",
+          "name": "Dausa"
+        },
+        {
+          "district_code": "98",
+          "name": "Dholpur"
+        },
+        {
+          "district_code": "99",
+          "name": "Dungarpur"
+        },
+        {
+          "district_code": "100",
+          "name": "Ganganagar"
+        },
+        {
+          "district_code": "101",
+          "name": "Hanumangarh"
+        },
+        {
+          "district_code": "102",
+          "name": "Jaipur"
+        },
+        {
+          "district_code": "103",
+          "name": "Jaisalmer"
+        },
+        {
+          "district_code": "104",
+          "name": "Jalore"
+        },
+        {
+          "district_code": "105",
+          "name": "Jhalawar"
+        },
+        {
+          "district_code": "106",
+          "name": "Jhunjhunu"
+        },
+        {
+          "district_code": "107",
+          "name": "Jodhpur"
+        },
+        {
+          "district_code": "108",
+          "name": "Karauli"
+        },
+        {
+          "district_code": "109",
+          "name": "Kota"
+        },
+        {
+          "district_code": "110",
+          "name": "Nagaur"
+        },
+        {
+          "district_code": "111",
+          "name": "Pali"
+        },
+        {
+          "district_code": "629",
+          "name": "Pratapgarh"
+        },
+        {
+          "district_code": "112",
+          "name": "Rajsamand"
+        },
+        {
+          "district_code": "113",
+          "name": "Sawai Madhopur"
+        },
+        {
+          "district_code": "114",
+          "name": "Sikar"
+        },
+        {
+          "district_code": "115",
+          "name": "Sirohi"
+        },
+        {
+          "district_code": "116",
+          "name": "Tonk"
+        },
+        {
+          "district_code": "117",
+          "name": "Udaipur"
+        }
+      ]
+    },
+    {
+      "state_code": "11",
+      "name": "Sikkim",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "225",
+          "name": "Gangtok"
+        },
+        {
+          "district_code": "228",
+          "name": "Gyalshing"
+        },
+        {
+          "district_code": "226",
+          "name": "Mangan"
+        },
+        {
+          "district_code": "227",
+          "name": "Namchi"
+        },
+        {
+          "district_code": "741",
+          "name": "Pakyong"
+        },
+        {
+          "district_code": "742",
+          "name": "Soreng"
+        }
+      ]
+    },
+    {
+      "state_code": "33",
+      "name": "Tamil Nadu",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "610",
+          "name": "Ariyalur"
+        },
+        {
+          "district_code": "730",
+          "name": "Chengalpattu"
+        },
+        {
+          "district_code": "568",
+          "name": "Chennai"
+        },
+        {
+          "district_code": "569",
+          "name": "Coimbatore"
+        },
+        {
+          "district_code": "570",
+          "name": "Cuddalore"
+        },
+        {
+          "district_code": "571",
+          "name": "Dharmapuri"
+        },
+        {
+          "district_code": "572",
+          "name": "Dindigul"
+        },
+        {
+          "district_code": "573",
+          "name": "Erode"
+        },
+        {
+          "district_code": "729",
+          "name": "Kallakurichi"
+        },
+        {
+          "district_code": "574",
+          "name": "Kanchipuram"
+        },
+        {
+          "district_code": "575",
+          "name": "Kanniyakumari"
+        },
+        {
+          "district_code": "576",
+          "name": "Karur"
+        },
+        {
+          "district_code": "577",
+          "name": "Krishnagiri"
+        },
+        {
+          "district_code": "578",
+          "name": "Madurai"
+        },
+        {
+          "district_code": "735",
+          "name": "Mayiladuthurai"
+        },
+        {
+          "district_code": "579",
+          "name": "Nagapattinam"
+        },
+        {
+          "district_code": "580",
+          "name": "Namakkal"
+        },
+        {
+          "district_code": "581",
+          "name": "Perambalur"
+        },
+        {
+          "district_code": "582",
+          "name": "Pudukkottai"
+        },
+        {
+          "district_code": "583",
+          "name": "Ramanathapuram"
+        },
+        {
+          "district_code": "731",
+          "name": "Ranipet"
+        },
+        {
+          "district_code": "584",
+          "name": "Salem"
+        },
+        {
+          "district_code": "585",
+          "name": "Sivaganga"
+        },
+        {
+          "district_code": "733",
+          "name": "Tenkasi"
+        },
+        {
+          "district_code": "586",
+          "name": "Thanjavur"
+        },
+        {
+          "district_code": "587",
+          "name": "The Nilgiris"
+        },
+        {
+          "district_code": "588",
+          "name": "Theni"
+        },
+        {
+          "district_code": "589",
+          "name": "Thiruvallur"
+        },
+        {
+          "district_code": "590",
+          "name": "Thiruvarur"
+        },
+        {
+          "district_code": "591",
+          "name": "Tiruchirappalli"
+        },
+        {
+          "district_code": "592",
+          "name": "Tirunelveli"
+        },
+        {
+          "district_code": "732",
+          "name": "Tirupathur"
+        },
+        {
+          "district_code": "634",
+          "name": "Tiruppur"
+        },
+        {
+          "district_code": "593",
+          "name": "Tiruvannamalai"
+        },
+        {
+          "district_code": "594",
+          "name": "Tuticorin"
+        },
+        {
+          "district_code": "595",
+          "name": "Vellore"
+        },
+        {
+          "district_code": "596",
+          "name": "Villupuram"
+        },
+        {
+          "district_code": "597",
+          "name": "Virudhunagar"
+        }
+      ]
+    },
+    {
+      "state_code": "36",
+      "name": "Telangana",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "501",
+          "name": "Adilabad"
+        },
+        {
+          "district_code": "690",
+          "name": "Bhadradri Kothagudem"
+        },
+        {
+          "district_code": "686",
+          "name": "Hanumakonda"
+        },
+        {
+          "district_code": "507",
+          "name": "Hyderabad"
+        },
+        {
+          "district_code": "681",
+          "name": "Jagitial"
+        },
+        {
+          "district_code": "689",
+          "name": "Jangoan"
+        },
+        {
+          "district_code": "687",
+          "name": "Jayashankar Bhupalapally"
+        },
+        {
+          "district_code": "695",
+          "name": "Jogulamba Gadwal"
+        },
+        {
+          "district_code": "685",
+          "name": "Kamareddy"
+        },
+        {
+          "district_code": "508",
+          "name": "Karimnagar"
+        },
+        {
+          "district_code": "509",
+          "name": "Khammam"
+        },
+        {
+          "district_code": "699",
+          "name": "Kumuram Bheem Asifabad"
+        },
+        {
+          "district_code": "688",
+          "name": "Mahabubabad"
+        },
+        {
+          "district_code": "512",
+          "name": "Mahabubnagar"
+        },
+        {
+          "district_code": "684",
+          "name": "Mancherial"
+        },
+        {
+          "district_code": "513",
+          "name": "Medak"
+        },
+        {
+          "district_code": "700",
+          "name": "Medchal Malkajgiri"
+        },
+        {
+          "district_code": "720",
+          "name": "Mulugu"
+        },
+        {
+          "district_code": "694",
+          "name": "Nagarkurnool"
+        },
+        {
+          "district_code": "514",
+          "name": "Nalgonda"
+        },
+        {
+          "district_code": "721",
+          "name": "Narayanpet"
+        },
+        {
+          "district_code": "680",
+          "name": "Nirmal"
+        },
+        {
+          "district_code": "516",
+          "name": "Nizamabad"
+        },
+        {
+          "district_code": "682",
+          "name": "Peddapalli"
+        },
+        {
+          "district_code": "683",
+          "name": "Rajanna Sircilla"
+        },
+        {
+          "district_code": "518",
+          "name": "Ranga Reddy"
+        },
+        {
+          "district_code": "691",
+          "name": "Sangareddy"
+        },
+        {
+          "district_code": "692",
+          "name": "Siddipet"
+        },
+        {
+          "district_code": "696",
+          "name": "Suryapet"
+        },
+        {
+          "district_code": "698",
+          "name": "Vikarabad"
+        },
+        {
+          "district_code": "693",
+          "name": "Wanaparthy"
+        },
+        {
+          "district_code": "522",
+          "name": "Warangal"
+        },
+        {
+          "district_code": "697",
+          "name": "Yadadri Bhuvanagiri"
+        }
+      ]
+    },
+    {
+      "state_code": "16",
+      "name": "Tripura",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "269",
+          "name": "Dhalai"
+        },
+        {
+          "district_code": "654",
+          "name": "Gomati"
+        },
+        {
+          "district_code": "652",
+          "name": "Khowai"
+        },
+        {
+          "district_code": "270",
+          "name": "North Tripura"
+        },
+        {
+          "district_code": "653",
+          "name": "Sepahijala"
+        },
+        {
+          "district_code": "271",
+          "name": "South Tripura"
+        },
+        {
+          "district_code": "655",
+          "name": "Unakoti"
+        },
+        {
+          "district_code": "272",
+          "name": "West Tripura"
+        }
+      ]
+    },
+    {
+      "state_code": "9",
+      "name": "Uttar Pradesh",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "118",
+          "name": "Agra"
+        },
+        {
+          "district_code": "119",
+          "name": "Aligarh"
+        },
+        {
+          "district_code": "121",
+          "name": "Ambedkar Nagar"
+        },
+        {
+          "district_code": "640",
+          "name": "Amethi"
+        },
+        {
+          "district_code": "154",
+          "name": "Amroha"
+        },
+        {
+          "district_code": "122",
+          "name": "Auraiya"
+        },
+        {
+          "district_code": "140",
+          "name": "Ayodhya"
+        },
+        {
+          "district_code": "123",
+          "name": "Azamgarh"
+        },
+        {
+          "district_code": "124",
+          "name": "Baghpat"
+        },
+        {
+          "district_code": "125",
+          "name": "Bahraich"
+        },
+        {
+          "district_code": "126",
+          "name": "Ballia"
+        },
+        {
+          "district_code": "127",
+          "name": "Balrampur"
+        },
+        {
+          "district_code": "128",
+          "name": "Banda"
+        },
+        {
+          "district_code": "129",
+          "name": "Barabanki"
+        },
+        {
+          "district_code": "130",
+          "name": "Bareilly"
+        },
+        {
+          "district_code": "131",
+          "name": "Basti"
+        },
+        {
+          "district_code": "179",
+          "name": "Bhadohi"
+        },
+        {
+          "district_code": "132",
+          "name": "Bijnor"
+        },
+        {
+          "district_code": "133",
+          "name": "Budaun"
+        },
+        {
+          "district_code": "134",
+          "name": "Bulandshahr"
+        },
+        {
+          "district_code": "135",
+          "name": "Chandauli"
+        },
+        {
+          "district_code": "136",
+          "name": "Chitrakoot"
+        },
+        {
+          "district_code": "137",
+          "name": "Deoria"
+        },
+        {
+          "district_code": "138",
+          "name": "Etah"
+        },
+        {
+          "district_code": "139",
+          "name": "Etawah"
+        },
+        {
+          "district_code": "141",
+          "name": "Farrukhabad"
+        },
+        {
+          "district_code": "142",
+          "name": "Fatehpur"
+        },
+        {
+          "district_code": "143",
+          "name": "Firozabad"
+        },
+        {
+          "district_code": "144",
+          "name": "Gautam Buddha Nagar"
+        },
+        {
+          "district_code": "145",
+          "name": "Ghaziabad"
+        },
+        {
+          "district_code": "146",
+          "name": "Ghazipur"
+        },
+        {
+          "district_code": "147",
+          "name": "Gonda"
+        },
+        {
+          "district_code": "148",
+          "name": "Gorakhpur"
+        },
+        {
+          "district_code": "149",
+          "name": "Hamirpur"
+        },
+        {
+          "district_code": "661",
+          "name": "Hapur"
+        },
+        {
+          "district_code": "150",
+          "name": "Hardoi"
+        },
+        {
+          "district_code": "163",
+          "name": "Hathras"
+        },
+        {
+          "district_code": "151",
+          "name": "Jalaun"
+        },
+        {
+          "district_code": "152",
+          "name": "Jaunpur"
+        },
+        {
+          "district_code": "153",
+          "name": "Jhansi"
+        },
+        {
+          "district_code": "155",
+          "name": "Kannauj"
+        },
+        {
+          "district_code": "156",
+          "name": "Kanpur Dehat"
+        },
+        {
+          "district_code": "157",
+          "name": "Kanpur Nagar"
+        },
+        {
+          "district_code": "633",
+          "name": "Kasganj"
+        },
+        {
+          "district_code": "158",
+          "name": "Kaushambi"
+        },
+        {
+          "district_code": "159",
+          "name": "Kheri"
+        },
+        {
+          "district_code": "160",
+          "name": "Kushi Nagar"
+        },
+        {
+          "district_code": "161",
+          "name": "Lalitpur"
+        },
+        {
+          "district_code": "162",
+          "name": "Lucknow"
+        },
+        {
+          "district_code": "164",
+          "name": "Maharajganj"
+        },
+        {
+          "district_code": "165",
+          "name": "Mahoba"
+        },
+        {
+          "district_code": "166",
+          "name": "Mainpuri"
+        },
+        {
+          "district_code": "167",
+          "name": "Mathura"
+        },
+        {
+          "district_code": "168",
+          "name": "Mau"
+        },
+        {
+          "district_code": "169",
+          "name": "Meerut"
+        },
+        {
+          "district_code": "170",
+          "name": "Mirzapur"
+        },
+        {
+          "district_code": "171",
+          "name": "Moradabad"
+        },
+        {
+          "district_code": "172",
+          "name": "Muzaffarnagar"
+        },
+        {
+          "district_code": "173",
+          "name": "Pilibhit"
+        },
+        {
+          "district_code": "174",
+          "name": "Pratapgarh"
+        },
+        {
+          "district_code": "120",
+          "name": "Prayagraj"
+        },
+        {
+          "district_code": "175",
+          "name": "Rae Bareli"
+        },
+        {
+          "district_code": "176",
+          "name": "Rampur"
+        },
+        {
+          "district_code": "177",
+          "name": "Saharanpur"
+        },
+        {
+          "district_code": "659",
+          "name": "Sambhal"
+        },
+        {
+          "district_code": "178",
+          "name": "Sant Kabeer Nagar"
+        },
+        {
+          "district_code": "180",
+          "name": "Shahjahanpur"
+        },
+        {
+          "district_code": "660",
+          "name": "Shamli"
+        },
+        {
+          "district_code": "181",
+          "name": "Shravasti"
+        },
+        {
+          "district_code": "182",
+          "name": "Siddharth Nagar"
+        },
+        {
+          "district_code": "183",
+          "name": "Sitapur"
+        },
+        {
+          "district_code": "184",
+          "name": "Sonbhadra"
+        },
+        {
+          "district_code": "185",
+          "name": "Sultanpur"
+        },
+        {
+          "district_code": "186",
+          "name": "Unnao"
+        },
+        {
+          "district_code": "187",
+          "name": "Varanasi"
+        }
+      ]
+    },
+    {
+      "state_code": "5",
+      "name": "Uttarakhand",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "45",
+          "name": "Almora"
+        },
+        {
+          "district_code": "46",
+          "name": "Bageshwar"
+        },
+        {
+          "district_code": "47",
+          "name": "Chamoli"
+        },
+        {
+          "district_code": "48",
+          "name": "Champawat"
+        },
+        {
+          "district_code": "49",
+          "name": "Dehradun"
+        },
+        {
+          "district_code": "50",
+          "name": "Haridwar"
+        },
+        {
+          "district_code": "51",
+          "name": "Nainital"
+        },
+        {
+          "district_code": "52",
+          "name": "Pauri Garhwal"
+        },
+        {
+          "district_code": "53",
+          "name": "Pithoragarh"
+        },
+        {
+          "district_code": "54",
+          "name": "Rudra Prayag"
+        },
+        {
+          "district_code": "55",
+          "name": "Tehri Garhwal"
+        },
+        {
+          "district_code": "56",
+          "name": "Udam Singh Nagar"
+        },
+        {
+          "district_code": "57",
+          "name": "Uttar Kashi"
+        }
+      ]
+    },
+    {
+      "state_code": "19",
+      "name": "West Bengal",
+      "kind": "State",
+      "districts": [
+        {
+          "district_code": "303",
+          "name": "24 Paraganas North"
+        },
+        {
+          "district_code": "304",
+          "name": "24 Paraganas South"
+        },
+        {
+          "district_code": "664",
+          "name": "Alipurduar"
+        },
+        {
+          "district_code": "305",
+          "name": "Bankura"
+        },
+        {
+          "district_code": "307",
+          "name": "Birbhum"
+        },
+        {
+          "district_code": "308",
+          "name": "Coochbehar"
+        },
+        {
+          "district_code": "309",
+          "name": "Darjeeling"
+        },
+        {
+          "district_code": "310",
+          "name": "Dinajpur Dakshin"
+        },
+        {
+          "district_code": "311",
+          "name": "Dinajpur Uttar"
+        },
+        {
+          "district_code": "312",
+          "name": "Hooghly"
+        },
+        {
+          "district_code": "313",
+          "name": "Howrah"
+        },
+        {
+          "district_code": "314",
+          "name": "Jalpaiguri"
+        },
+        {
+          "district_code": "703",
+          "name": "Jhargram"
+        },
+        {
+          "district_code": "702",
+          "name": "Kalimpong"
+        },
+        {
+          "district_code": "315",
+          "name": "Kolkata"
+        },
+        {
+          "district_code": "316",
+          "name": "Maldah"
+        },
+        {
+          "district_code": "317",
+          "name": "Medinipur East"
+        },
+        {
+          "district_code": "318",
+          "name": "Medinipur West"
+        },
+        {
+          "district_code": "319",
+          "name": "Murshidabad"
+        },
+        {
+          "district_code": "320",
+          "name": "Nadia"
+        },
+        {
+          "district_code": "704",
+          "name": "Paschim Bardhaman"
+        },
+        {
+          "district_code": "306",
+          "name": "Purba Bardhaman"
+        },
+        {
+          "district_code": "321",
+          "name": "Purulia"
+        }
+      ]
+    }
+  ]
+}

@@ -149,7 +149,7 @@ class PoliceLinkService:
             f"""
             SELECT pr.*, pj.name AS jurisdiction_name, pj.station_code
             FROM police_routings pr
-            JOIN police_jurisdictions pj ON pj.id = pr.jurisdiction_id
+            LEFT JOIN police_jurisdictions pj ON pj.id = pr.jurisdiction_id
             WHERE {where_sql}
             ORDER BY pr.updated_at DESC
             LIMIT 100
@@ -159,21 +159,41 @@ class PoliceLinkService:
         return [self._serialize_routing(r) for r in rows]
 
     def find_jurisdiction_for_location(
-        self, lat: float, lng: float, city: str | None = None
+        self,
+        lat: float,
+        lng: float,
+        city: str | None = None,
+        state: str | None = None,
+        district: str | None = None,
     ) -> dict[str, Any] | None:
         candidates = self._c.db.fetchall(
-            "SELECT * FROM police_jurisdictions WHERE is_active = TRUE"
+            "SELECT * FROM police_jurisdictions WHERE is_active = TRUE AND verified = TRUE"
         )
         if not candidates:
             return None
+        state_norm = (state or "").strip().lower()
+        if state_norm:
+            candidates = [
+                j for j in candidates if (j.get("state") or "").strip().lower() == state_norm
+            ]
+            if not candidates:
+                return None
+        dist_norm = (district or "").strip().lower()
         city_norm = (city or "").strip().lower()
-        scored: list[tuple[int, float, dict[str, Any]]] = []
+        scored: list[tuple[int, int, float, dict[str, Any]]] = []
         for j in candidates:
-            dist = haversine_km(lat, lng, float(j["latitude"]), float(j["longitude"]))
-            city_match = 0 if (city_norm and j["city"].lower() == city_norm) else 1
-            scored.append((city_match, dist, j))
-        scored.sort(key=lambda item: (item[0], item[1]))
-        return scored[0][2]
+            dist_km = haversine_km(lat, lng, float(j["latitude"]), float(j["longitude"]))
+            radius_km = float(j.get("radius_km") or 10.0)
+            district_match = (
+                0 if (dist_norm and (j.get("district") or "").strip().lower() == dist_norm) else 1
+            )
+            city_match = 0 if (city_norm and j["city"].strip().lower() == city_norm) else 1
+            if dist_km <= radius_km or district_match == 0 or city_match == 0:
+                scored.append((district_match, city_match, dist_km, j))
+        if not scored:
+            return None
+        scored.sort(key=lambda item: (item[0], item[1], item[2]))
+        return scored[0][3]
 
     def route_lost_report(
         self,
@@ -182,6 +202,8 @@ class PoliceLinkService:
         lat: float,
         lng: float,
         city: str | None = "Bengaluru",
+        state: str | None = "Karnataka",
+        district: str | None = None,
         actor_user_id: str | None = None,
         actor_role: str = "user",
         ip_address: str | None = None,
@@ -191,7 +213,7 @@ class PoliceLinkService:
             """
             SELECT pr.*, pj.name AS jurisdiction_name, pj.station_code
             FROM police_routings pr
-            JOIN police_jurisdictions pj ON pj.id = pr.jurisdiction_id
+            LEFT JOIN police_jurisdictions pj ON pj.id = pr.jurisdiction_id
             WHERE pr.lost_report_id = ?
             """,
             (lost_report_id,),
@@ -199,32 +221,58 @@ class PoliceLinkService:
         if existing:
             return self._serialize_routing(existing)
 
-        jurisdiction = self.find_jurisdiction_for_location(lat, lng, city)
-        if not jurisdiction:
-            raise PoliceLinkError("No active police jurisdiction configured.", status_code=503)
-
-        routing_id = str(uuid.uuid4())
-        routing_ref = (
-            f"PL-{jurisdiction['station_code'].split('-')[-1]}-{secrets.token_hex(4).upper()}"
+        jurisdiction = self.find_jurisdiction_for_location(
+            lat, lng, city=city, state=state, district=district
         )
-        mode = jurisdiction["api_mode"]
-        initial_status = "pending_manual_submission" if mode == "manual_fallback" else "queued"
+        routing_id = str(uuid.uuid4())
         now_iso = utcnow().isoformat()
+
+        if not jurisdiction:
+            routing_ref = f"PL-MANUAL-{secrets.token_hex(4).upper()}"
+            mode = "manual_fallback"
+            initial_status = "queued"
+            routing_stage = "manual_review_required"
+            jurisdiction_id = None
+            idem_key = f"pl-{lost_report_id}-{secrets.token_hex(4)}"
+            note = (
+                f"No verified police station covers {district or city or 'location'}, {state or 'India'}. "
+                "Queued for manual handling (never cross-state routed)."
+            )
+        else:
+            routing_ref = (
+                f"PL-{jurisdiction['station_code'].split('-')[-1]}-{secrets.token_hex(4).upper()}"
+            )
+            mode = jurisdiction["api_mode"]
+            initial_status = "pending_manual_submission" if mode == "manual_fallback" else "queued"
+            routing_stage = "internally_routed"
+            jurisdiction_id = jurisdiction["id"]
+            idem_key = f"pl-{lost_report_id}-{jurisdiction_id}"
+            note = (
+                "Assigned to verified local jurisdiction. Manual authorised submission required "
+                "(no official police API integrated)."
+                if mode == "manual_fallback"
+                else "Queued for authorised webhook API delivery."
+            )
 
         self._c.db.execute(
             """
             INSERT INTO police_routings (
                 id, lost_report_id, jurisdiction_id, routing_ref, transmission_mode,
-                status, delivery_attempts, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
+                routing_stage, status, delivery_attempts, idempotency_key, state, district,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
             """,
             (
                 routing_id,
                 lost_report_id,
-                jurisdiction["id"],
+                jurisdiction_id,
                 routing_ref,
                 mode,
+                routing_stage,
                 initial_status,
+                idem_key,
+                state,
+                district,
                 now_iso,
                 now_iso,
             ),
@@ -236,12 +284,7 @@ class PoliceLinkService:
             actor_user_id=actor_user_id,
             actor_role=actor_role,
             event_type="routed",
-            note=(
-                "Assigned to nearest active jurisdiction. Manual authorised submission required "
-                "(no official police API integrated)."
-                if mode == "manual_fallback"
-                else "Queued for authorised webhook API delivery."
-            ),
+            note=note,
         )
         self._c.audit.log(
             action="policelink.routed",
@@ -252,8 +295,9 @@ class PoliceLinkService:
             ip_address=ip_address,
             metadata={
                 "lost_report_id": lost_report_id,
-                "jurisdiction_id": jurisdiction["id"],
+                "jurisdiction_id": jurisdiction_id,
                 "routing_ref": routing_ref,
+                "routing_stage": routing_stage,
                 "status": initial_status,
             },
         )
@@ -261,7 +305,7 @@ class PoliceLinkService:
             """
             SELECT pr.*, pj.name AS jurisdiction_name, pj.station_code
             FROM police_routings pr
-            JOIN police_jurisdictions pj ON pj.id = pr.jurisdiction_id
+            LEFT JOIN police_jurisdictions pj ON pj.id = pr.jurisdiction_id
             WHERE pr.id = ?
             """,
             (routing_id,),
@@ -710,19 +754,161 @@ class PoliceLinkService:
             ),
         )
 
+    def deliver_webhook_routing(
+        self,
+        routing_id: str,
+        actor_user_id: str | None = None,
+        actor_role: str = "system",
+        ip_address: str | None = None,
+    ) -> dict[str, Any]:
+        """Deliver a webhook_api police routing with idempotency key, attempt log, and retry."""
+        row = self._c.db.fetchone(
+            """
+            SELECT pr.*, pj.webhook_url, pj.name AS jurisdiction_name, pj.station_code
+            FROM police_routings pr
+            LEFT JOIN police_jurisdictions pj ON pj.id = pr.jurisdiction_id
+            WHERE pr.id = ?
+            """,
+            (routing_id,),
+        )
+        if not row:
+            raise PoliceLinkError("Routing record not found.", status_code=404)
+        if row["transmission_mode"] != "webhook_api" or not row.get("webhook_url"):
+            raise PoliceLinkError(
+                "Webhook delivery is only available for webhook_api jurisdictions with a configured URL.",
+                status_code=400,
+            )
+
+        from datetime import timedelta
+
+        import httpx
+
+        attempt_no = int(row["delivery_attempts"]) + 1
+        idem_key = row.get("idempotency_key") or f"pl-{row['id']}"
+        now = utcnow()
+        now_iso = now.isoformat()
+        payload = {
+            "routing_ref": row["routing_ref"],
+            "lost_report_id": row["lost_report_id"],
+            "station_code": row.get("station_code"),
+            "state": row.get("state"),
+            "district": row.get("district"),
+        }
+
+        http_status: int | None = None
+        resp_excerpt: str | None = None
+        err_msg: str | None = None
+        delivered = False
+
+        try:
+            r = httpx.post(
+                row["webhook_url"],
+                json=payload,
+                headers={"Idempotency-Key": idem_key, "User-Agent": "FindIt-PoliceLink/1.0"},
+                timeout=8.0,
+            )
+            http_status = r.status_code
+            resp_excerpt = r.text[:200]
+            delivered = 200 <= r.status_code < 300
+            if not delivered:
+                err_msg = f"HTTP {r.status_code}"
+        except httpx.HTTPError as exc:
+            err_msg = str(exc)[:200]
+
+        self._c.db.execute(
+            """
+            INSERT INTO police_delivery_attempts (
+                id, routing_id, attempt_no, idempotency_key, target_url,
+                http_status, response_excerpt, error_message, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                str(uuid.uuid4()),
+                routing_id,
+                attempt_no,
+                idem_key,
+                row["webhook_url"],
+                http_status,
+                resp_excerpt,
+                err_msg,
+                now_iso,
+            ),
+        )
+
+        new_status = "transmitted" if delivered else "delivery_failed"
+        new_stage = (
+            "awaiting_acknowledgement"
+            if delivered
+            else row.get("routing_stage") or "internally_routed"
+        )
+        next_retry = (
+            None if delivered else (now + timedelta(minutes=min(60, 2**attempt_no))).isoformat()
+        )
+        self._c.db.execute(
+            """
+            UPDATE police_routings
+            SET status = ?, routing_stage = ?, delivery_attempts = ?, last_error = ?,
+                next_retry_at = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (new_status, new_stage, attempt_no, err_msg, next_retry, now_iso, routing_id),
+        )
+        self._record_event(
+            routing_id=routing_id,
+            from_status=row["status"],
+            to_status=new_status,
+            actor_user_id=actor_user_id,
+            actor_role=actor_role,
+            event_type="webhook_delivered" if delivered else "webhook_failed",
+            note=f"Attempt #{attempt_no}: {'OK' if delivered else err_msg}",
+        )
+        if not delivered:
+            admins = self._c.db.fetchall(
+                "SELECT id FROM users WHERE role IN ('admin', 'superadmin') AND status = 'active'"
+            )
+            for adm in admins:
+                self._c.db.execute(
+                    """
+                    INSERT INTO notifications (id, user_id, kind, title, body, link_path, created_at)
+                    VALUES (?, ?, 'policelink_alert', ?, ?, '/police', ?)
+                    """,
+                    (
+                        str(uuid.uuid4()),
+                        adm["id"],
+                        f"PoliceLink delivery failed ({row['routing_ref']})",
+                        f"Attempt #{attempt_no} failed: {err_msg}",
+                        now_iso,
+                    ),
+                )
+        updated = self._c.db.fetchone(
+            """
+            SELECT pr.*, pj.name AS jurisdiction_name, pj.station_code
+            FROM police_routings pr
+            LEFT JOIN police_jurisdictions pj ON pj.id = pr.jurisdiction_id
+            WHERE pr.id = ?
+            """,
+            (routing_id,),
+        )
+        return self._serialize_routing(updated or {})
+
     @staticmethod
     def _serialize_routing(row: dict[str, Any]) -> dict[str, Any]:
         return {
             "id": row["id"],
             "lost_report_id": row["lost_report_id"],
-            "jurisdiction_id": row["jurisdiction_id"],
-            "jurisdiction_name": row.get("jurisdiction_name", ""),
-            "station_code": row.get("station_code", ""),
+            "jurisdiction_id": row.get("jurisdiction_id"),
+            "jurisdiction_name": row.get("jurisdiction_name")
+            or "Unserved jurisdiction (queued for manual handling)",
+            "station_code": row.get("station_code") or "MANUAL-QUEUE",
             "routing_ref": row["routing_ref"],
             "transmission_mode": row["transmission_mode"],
+            "routing_stage": row.get("routing_stage") or "internally_routed",
             "status": row["status"],
             "delivery_attempts": int(row["delivery_attempts"]),
             "last_error": row.get("last_error"),
+            "next_retry_at": row.get("next_retry_at"),
+            "state": row.get("state"),
+            "district": row.get("district"),
             "acknowledged_at": row.get("acknowledged_at"),
             "official_case_ref": row.get("official_case_ref"),
             "officially_acknowledged": bool(row.get("acknowledged_at")),

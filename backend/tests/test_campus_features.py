@@ -183,8 +183,8 @@ def test_full_campus_review_search_claim_decline_approve_handover_history(campus
     assert lost_resp.json()["status"] == "pending_review"
     assert lost_resp.json()["status_label"] == "Submitted/Pending Review"
 
-    # Hidden from public search until approved
-    assert len(client.get("/api/v1/reports/lost/public").json()["items"]) == 0
+    # Hidden from public search (strict report privacy: 403)
+    assert client.get("/api/v1/reports/lost/public").status_code == 403
 
     # Found report also starts pending_review
     found_resp = client.post(
@@ -256,20 +256,10 @@ def test_full_campus_review_search_claim_decline_approve_handover_history(campus
     assert rej.status_code == 200
     assert rej.json()["status"] == "rejected"
 
-    # T5: Keyword search with category, campus area, and date filters
-    search_hit = client.get(
-        "/api/v1/reports/lost/public",
-        params={"q": "backpack", "category": "bag", "area": "library"},
-    ).json()["items"]
-    assert len(search_hit) == 1
-    assert search_hit[0]["id"] == lost_id
-    assert "private_proof" not in search_hit[0]
-
-    search_miss = client.get(
-        "/api/v1/reports/lost/public",
-        params={"q": "backpack", "category": "bag", "area": "canteen"},
-    ).json()["items"]
-    assert len(search_miss) == 0
+    # T5: Public catalog is disabled (403); owner sees their own approved report via /reports/mine
+    assert client.get("/api/v1/reports/lost/public").status_code == 403
+    my_lost = client.get("/api/v1/reports/mine", headers=owner["headers"]).json()["lost_reports"]
+    assert any(r["id"] == lost_id and r["status"] in {"open", "potential_match"} for r in my_lost)
 
     # T6: Possible match shown as a lead only (no owner/finder identity)
     matches = client.get("/api/v1/matches/mine", headers=owner["headers"]).json()["matches"]

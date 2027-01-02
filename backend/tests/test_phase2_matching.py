@@ -133,10 +133,9 @@ def test_matching_hard_filters_and_blind_notifications(app_ctx):
     assert "Security Booth" not in str(m)
     assert "3 cards" not in str(m)
 
+    # Match leads go ONLY to the owner (zero finder-side match browsing)
     finder_matches = client.get("/api/v1/matches/mine", headers=finder["headers"]).json()["matches"]
-    assert len(finder_matches) == 1
-    assert "3 HDFC cards" not in str(finder_matches[0])
-    assert "owner.m@example.com" not in str(finder_matches[0])
+    assert len(finder_matches) == 0
 
     owner_notifs = client.get("/api/v1/notifications", headers=owner["headers"]).json()[
         "notifications"

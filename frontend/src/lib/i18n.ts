@@ -10,7 +10,7 @@ const STORAGE_KEY = "findit_lang";
 
 export const MESSAGES: Record<SupportedLang, Record<string, string>> = {
   en: {
-    "nav.search": "Search",
+    "nav.search": "My Reports",
     "nav.venues": "Venues",
     "nav.dashboard": "Dashboard",
     "nav.reportLost": "Report Lost",
@@ -36,7 +36,7 @@ export const MESSAGES: Record<SupportedLang, Record<string, string>> = {
     "nav.assistant": "Assistant",
   },
   kn: {
-    "nav.search": "ಹುಡುಕಿ",
+    "nav.search": "ನನ್ನ ವರದಿಗಳು",
     "nav.venues": "ಸ್ಥಳಗಳು",
     "nav.dashboard": "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
     "nav.reportLost": "ಕಳೆದ ವರದಿ",
@@ -62,7 +62,7 @@ export const MESSAGES: Record<SupportedLang, Record<string, string>> = {
     "nav.assistant": "ಸಹಾಯಕ",
   },
   hi: {
-    "nav.search": "खोजें",
+    "nav.search": "मेरी रिपोर्ट",
     "nav.venues": "स्थान",
     "nav.dashboard": "डैशबोर्ड",
     "nav.reportLost": "खोया रिपोर्ट",

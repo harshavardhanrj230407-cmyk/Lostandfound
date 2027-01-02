@@ -346,16 +346,11 @@ test.describe("FindIt KSIT Campus E2E (T1-T10)", () => {
     await card.getByRole("button", { name: /Approve & Publish/i }).click();
     await expect(page.getByText(/approved & published/i)).toBeVisible();
 
-    // T5: Search with keyword, category, date, and campus-area filters
-    const today = new Date().toISOString().slice(0, 10);
+    // T5: Strict privacy — /search shows only signed-in user's own reports and match leads
+    await applyRoleSession(page, browser, "student");
     await page.goto("/search");
     await assertNoHorizontalOverflow(page);
-    await page.locator("#search-q").fill("Calculator");
-    await page.locator("#search-cat").selectOption("other");
-    await page.locator("#search-area").selectOption("Library");
-    await page.locator("#search-from").fill(today);
-    await page.locator("#search-to").fill(today);
-    await page.getByRole("button", { name: "Filter" }).click();
+    await expect(page.getByText(/My reports and my matches/i)).toBeVisible();
     await expect(page.getByText(reportTitle)).toBeVisible();
     await page.screenshot({
       path: shotPath("fig_7_5_search_filters.png", isMobile),

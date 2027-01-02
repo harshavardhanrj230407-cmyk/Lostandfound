@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 
 from app.api.dependencies import (
     Actor,
@@ -22,6 +23,7 @@ from app.schemas.models import (
     ProfileUpdateRequest,
 )
 from app.services.admin_service import AdminError, AdminRetentionService
+from app.services.auth_service import AuthError, AuthService
 
 router = APIRouter(prefix="/api/v1", tags=["profile-and-admin"])
 
@@ -218,3 +220,42 @@ def purge_retention(
         metadata=res,
     )
     return res
+
+
+class AdminProvisionUserRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=254)
+    full_name: str = Field(..., min_length=2, max_length=120)
+    role: str = Field(..., min_length=3, max_length=32)
+    temporary_password: str = Field(..., min_length=12, max_length=128)
+    state: str | None = Field(default=None, max_length=80)
+    district: str | None = Field(default=None, max_length=80)
+    station_id: str | None = Field(default=None, max_length=64)
+    badge_ref: str | None = Field(default=None, max_length=64)
+
+
+@router.post(
+    "/admin/users/provision",
+    status_code=201,
+    dependencies=[Depends(enforce_rate_limit("admin.provision", 20, 3600))],
+)
+def provision_privileged_user(
+    payload: AdminProvisionUserRequest,
+    request: Request,
+    actor: Actor = Depends(require_roles("admin", "superadmin")),
+) -> dict:
+    try:
+        return AuthService(get_container(request)).provision_privileged_user(
+            email=payload.email,
+            full_name=payload.full_name,
+            role=payload.role,
+            temporary_password=payload.temporary_password,
+            state=payload.state,
+            district=payload.district,
+            station_id=payload.station_id,
+            badge_ref=payload.badge_ref,
+            actor_user_id=actor.user_id,
+            actor_role=actor.role,
+            ip_address=get_client_ip(request),
+        )
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc

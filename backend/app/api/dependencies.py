@@ -154,9 +154,15 @@ def require_roles(
     *allowed_roles: str, require_mfa_for_admin: bool = True
 ) -> Callable[[Actor], Actor]:
     def _dep(actor: Actor = Depends(require_csrf)) -> Actor:
-        if actor.role not in allowed_roles:
+        if actor.role not in allowed_roles and not (
+            actor.role == "superadmin" and "admin" in allowed_roles
+        ):
             raise HTTPException(status_code=403, detail="Insufficient permissions.")
-        if require_mfa_for_admin and actor.role == "admin" and not actor.mfa_verified:
+        if (
+            require_mfa_for_admin
+            and actor.role in {"admin", "superadmin"}
+            and not actor.mfa_verified
+        ):
             raise HTTPException(status_code=403, detail="Admin access requires MFA verification.")
         return actor
 

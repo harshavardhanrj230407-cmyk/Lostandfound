@@ -1,241 +1,198 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Search } from "lucide-react";
-import { apiRequest, CampusLocationItem, CategoryItem } from "@/lib/api";
+import { apiRequest, ApiError } from "@/lib/api";
 import { EmptyState, ErrorBanner, LoadingState, PageHeader, StatusBadge } from "@/components/ui";
 
-interface PublicItem {
+interface MyReportSummary {
   id: string;
   category: string;
-  public_summary: string;
-  color: string | null;
+  title?: string;
+  public_summary?: string;
   approx_area_name: string;
-  time_window: string;
   status: string;
-  status_label?: string;
-  held_at_type?: string;
+  created_at: string;
 }
 
-export default function SearchPage() {
-  const [kind] = useState<"lost">("lost");
-  const [q, setQ] = useState("");
-  const [category, setCategory] = useState("");
-  const [area, setArea] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+interface MatchLead {
+  match_id: string;
+  lost_report_id: string;
+  found_summary: string;
+  score_total: number;
+  distance_km: number;
+  status: string;
+  strength_label?: string;
+}
 
-  const [categories, setCategories] = useState<CategoryItem[]>([]);
-  const [locations, setLocations] = useState<CampusLocationItem[]>([]);
-  const [items, setItems] = useState<PublicItem[]>([]);
+export default function MyReportsAndMatchesPage() {
+  const [lostReports, setLostReports] = useState<MyReportSummary[]>([]);
+  const [foundReports, setFoundReports] = useState<MyReportSummary[]>([]);
+  const [matches, setMatches] = useState<MatchLead[]>([]);
+  const [unauthenticated, setUnauthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([
-      apiRequest<{ categories: CategoryItem[] }>("/api/v1/categories"),
-      apiRequest<{ locations: CampusLocationItem[] }>("/api/v1/locations"),
+      apiRequest<{ lost_reports: MyReportSummary[]; found_reports: MyReportSummary[] }>(
+        "/api/v1/reports/mine",
+      ),
+      apiRequest<{ matches: MatchLead[] }>("/api/v1/matches/mine"),
     ])
-      .then(([c, l]) => {
-        setCategories(c.categories);
-        setLocations(l.locations);
+      .then(([reportsRes, matchesRes]) => {
+        setLostReports(reportsRes.lost_reports);
+        setFoundReports(reportsRes.found_reports);
+        setMatches(matchesRes.matches);
       })
-      .catch(() => {
-        // fallback gracefully
-      });
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 401) {
+          setUnauthenticated(true);
+        } else {
+          setError(err instanceof Error ? err.message : "Failed to load your reports.");
+        }
+      })
+      .finally(() => setLoading(false));
   }, []);
 
-  const runSearch = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams();
-      if (q.trim()) params.set("q", q.trim());
-      if (category) params.set("category", category);
-      if (area) params.set("area", area);
-      if (dateFrom) params.set("date_from", dateFrom);
-      if (dateTo) params.set("date_to", dateTo);
-      const qs = params.toString();
-      const res = await apiRequest<{ items: PublicItem[] }>(
-        `/api/v1/reports/${kind}/public${qs ? `?${qs}` : ""}`,
-      );
-      setItems(res.items);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load listings.");
-    } finally {
-      setLoading(false);
-    }
-  }, [kind, q, category, area, dateFrom, dateTo]);
+  if (loading) return <LoadingState message="Loading your reports and match leads..." />;
 
-  useEffect(() => {
-    const t = setTimeout(() => {
-      void runSearch();
-    }, 0);
-    return () => clearTimeout(t);
-  }, [runSearch]);
+  if (unauthenticated) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          eyebrow="Strict Privacy"
+          title="My reports and my matches"
+          description="Public catalogues of lost and found items are disabled to protect privacy. Sign in to view your own reports and match leads."
+        />
+        <div className="card space-y-4">
+          <p className="text-sm text-slate-700">
+            Reports are visible only to their submitter, authorised jurisdiction police, and
+            assigned reviewers.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/login" className="btn-primary">
+              Sign In
+            </Link>
+            <Link href="/register" className="btn-secondary">
+              Create Account
+            </Link>
+            <Link href="/report-found/guest" className="btn-secondary">
+              Guest Found Report
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Public Catalog"
-        title="Search lost item reports"
-        description="Only approved lost-item reports appear here with privacy-safe summaries. Found-item reports are always kept private and matched automatically against your lost report."
+        eyebrow="Strict Privacy"
+        title="My reports and my matches"
+        description="Your private lost and found reports and owner-only match leads."
       />
-
-      <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900">
-        Privacy rule: Found-item reports cannot be browsed publicly. To check if someone found
-        your item, submit a Lost Report and review match leads on your Matches page.
-      </div>
-
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          runSearch();
-        }}
-        className="card space-y-4"
-      >
-
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="lg:col-span-2">
-            <label htmlFor="search-q" className="label">
-              Keyword
-            </label>
-            <input
-              id="search-q"
-              className="input"
-              placeholder="e.g. backpack, keys, ID card..."
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="search-cat" className="label">
-              Category
-            </label>
-            <select
-              id="search-cat"
-              className="input"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <option value="">All categories</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="search-area" className="label">
-              Campus area
-            </label>
-            <select
-              id="search-area"
-              className="input"
-              value={area}
-              onChange={(e) => setArea(e.target.value)}
-            >
-              <option value="">All KSIT areas</option>
-              {locations.map((loc) => (
-                <option key={loc.id} value={loc.name}>
-                  {loc.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-end">
-            <button type="submit" className="btn-primary w-full gap-1.5">
-              <Search className="h-4 w-4" aria-hidden="true" />
-              Filter
-            </button>
-          </div>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label htmlFor="search-from" className="label">
-              From date
-            </label>
-            <input
-              id="search-from"
-              type="date"
-              className="input"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-            />
-          </div>
-          <div>
-            <label htmlFor="search-to" className="label">
-              To date
-            </label>
-            <input
-              id="search-to"
-              type="date"
-              className="input"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-            />
-          </div>
-        </div>
-      </form>
 
       {error ? <ErrorBanner message={error} /> : null}
 
-      {loading ? (
-        <LoadingState message="Searching approved listings..." />
-      ) : items.length === 0 ? (
-        <EmptyState
-          title="No matching items found"
-          description="Try clearing a filter or submit your own lost/found report for automatic matching."
-          action={
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => {
-                setQ("");
-                setCategory("");
-                setArea("");
-                setDateFrom("");
-                setDateTo("");
-              }}
-            >
-              Clear filters
-            </button>
-          }
-        />
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((item) => (
-            <article key={item.id} className="card flex flex-col justify-between gap-3">
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                    {item.category}
-                  </span>
-                  <StatusBadge status={item.status} label={item.status_label} />
-                </div>
-                <h2 className="mt-2 text-base font-bold text-slate-900">{item.public_summary}</h2>
-                <p className="mt-1 text-xs text-slate-600">
-                  Campus area: {item.approx_area_name}
-                  {item.color ? ` · Color: ${item.color}` : ""}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">Window: {item.time_window}</p>
-              </div>
-              <Link
-                href={`/reports/${kind}/${item.id}`}
-                className="text-xs font-semibold text-emerald-700 hover:underline"
-              >
-                Status history →
-              </Link>
-            </article>
-          ))}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold text-slate-900">
+            My Match Leads ({matches.length})
+          </h2>
+          <Link href="/matches" className="text-xs font-semibold text-teal-700 hover:underline">
+            Open full Matches view
+          </Link>
         </div>
-      )}
+        {matches.length === 0 ? (
+          <EmptyState
+            title="No match leads yet"
+            description="When a found report matches your lost report on category, description, location, and time, a lead appears here."
+            action={
+              <Link href="/report-lost" className="btn-primary">
+                Report Lost Item
+              </Link>
+            }
+          />
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {matches.map((m) => (
+              <article key={m.match_id} className="card space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                    {m.strength_label || "Possible"} · {Math.round(m.score_total * 100)}%
+                  </span>
+                  <StatusBadge status={m.status} />
+                </div>
+                <p className="text-sm font-semibold text-slate-900">{m.found_summary}</p>
+                <p className="text-xs text-slate-600">
+                  Approx. distance: {m.distance_km.toFixed(2)} km
+                </p>
+                <Link href="/matches" className="btn-secondary inline-flex">
+                  Review &amp; Claim
+                </Link>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="grid gap-6 md:grid-cols-2">
+        <div className="space-y-3">
+          <h2 className="text-base font-bold text-slate-900">
+            My Lost Reports ({lostReports.length})
+          </h2>
+          {lostReports.length === 0 ? (
+            <p className="text-sm text-slate-500">No lost reports submitted yet.</p>
+          ) : (
+            lostReports.map((r) => (
+              <article key={r.id} className="card space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase text-teal-700">{r.category}</span>
+                  <StatusBadge status={r.status} />
+                </div>
+                <h3 className="text-sm font-bold text-slate-900">{r.title || r.category}</h3>
+                <p className="text-xs text-slate-600">{r.approx_area_name}</p>
+                <Link
+                  href={`/reports/lost/${r.id}`}
+                  className="text-xs font-semibold text-teal-700 hover:underline"
+                >
+                  View details &amp; PoliceLink
+                </Link>
+              </article>
+            ))
+          )}
+        </div>
+
+        <div className="space-y-3">
+          <h2 className="text-base font-bold text-slate-900">
+            My Found Reports ({foundReports.length})
+          </h2>
+          {foundReports.length === 0 ? (
+            <p className="text-sm text-slate-500">No found reports submitted yet.</p>
+          ) : (
+            foundReports.map((r) => (
+              <article key={r.id} className="card space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase text-teal-700">{r.category}</span>
+                  <StatusBadge status={r.status} />
+                </div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  {r.public_summary || r.category}
+                </h3>
+                <p className="text-xs text-slate-600">{r.approx_area_name}</p>
+                <Link
+                  href={`/reports/found/${r.id}`}
+                  className="text-xs font-semibold text-teal-700 hover:underline"
+                >
+                  View private report
+                </Link>
+              </article>
+            ))
+          )}
+        </div>
+      </section>
     </div>
   );
 }

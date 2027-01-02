@@ -73,7 +73,7 @@ def test_regions_localities_and_geo_fuzzing(app_ctx) -> None:
 
 
 def test_venue_registration_verification_idor_and_nearby_search(app_ctx) -> None:
-    _, client, container = app_ctx
+    _, client, _container = app_ctx
 
     # 1. Public user A registers a high-trust venue name -> duplicate/keyword flag set
     user_a = _register_and_login(client, "venuea@example.test", "Venue Owner A")
@@ -192,40 +192,12 @@ def test_venue_registration_verification_idor_and_nearby_search(app_ctx) -> None
     assert client.get(f"/api/v1/venues/{venue_a_id}/inventory").status_code == 403
     assert client.get(f"/api/v1/venues/{venue_a_id}/staff").status_code == 403
 
-    # 5. Found reports are strictly private in nearby search (Rule 2 -> 403)
+    # 5. Public nearby search for both found and lost is disabled for strict privacy (403)
     priv_near = client.get(
         "/api/v1/search/nearby?report_type=found&lat=12.9250&lng=77.5938&radius_km=2&category=wallet"
     )
     assert priv_near.status_code == 403
-
-    import uuid
-
-    # Lost reports remain searchable with fuzzed coordinates & radius filtering
-    container.db.execute(
-        """
-        INSERT INTO lost_reports (
-            id, user_id, category, title, description, color, lost_at,
-            latitude, longitude, approx_area_name, status,
-            country, state, city, locality_id, landmark, created_at, updated_at
-        ) VALUES (?, ?, 'wallet', 'Black wallet near Jayanagar', 'Lost wallet', 'Black',
-                  '2026-12-20T09:00:00+00:00', 12.925678, 77.593812, 'Jayanagar',
-                  'open', 'India', 'Karnataka', 'Bengaluru', 'blr-jayanagar',
-                  '4th Block Complex', '2026-12-20T09:00:00+00:00', '2026-12-20T09:00:00+00:00')
-        """,
-        (str(uuid.uuid4()), user_a["user_id"]),
-    )
-    near = client.get(
+    lost_near = client.get(
         "/api/v1/search/nearby?report_type=lost&lat=12.9250&lng=77.5938&radius_km=2&category=wallet"
     )
-    assert near.status_code == 200
-    items = near.json()["items"]
-    assert len(items) == 1
-    assert items[0]["pin_exact"] is False
-    assert items[0]["latitude"] == 12.93
-    assert items[0]["longitude"] == 77.59
-
-    far = client.get(
-        "/api/v1/search/nearby?report_type=lost&lat=12.9698&lng=77.7499&radius_km=3&category=wallet"
-    )
-    assert far.status_code == 200
-    assert len(far.json()["items"]) == 0
+    assert lost_near.status_code == 403

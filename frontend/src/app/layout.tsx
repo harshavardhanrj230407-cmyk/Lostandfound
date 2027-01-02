@@ -3,9 +3,9 @@ import "./globals.css";
 import { AppShell } from "@/components/AppShell";
 
 export const metadata: Metadata = {
-  title: "FindIt | KSIT Campus Lost & Found",
+  title: "FindIt | India-Wide Lost Property Recovery Network",
   description:
-    "A privacy-first lost and found platform for K. S. Institute of Technology, Bengaluru.",
+    "A privacy-first, India-wide community lost property recovery network with verified custody and PoliceLink routing.",
   manifest: "/manifest.json",
 };
 

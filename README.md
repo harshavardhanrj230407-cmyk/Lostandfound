@@ -9,13 +9,20 @@ with the API using HttpOnly cookie sessions and CSRF tokens.
 
 - Argon2id password hashing, mandatory email verification, optional phone OTP,
   TOTP MFA, account lockout, short-lived JWT access tokens, rotating refresh
-  tokens, and cookie-based CSRF checks.
-- Lost/found reports, AES-256-GCM encrypted private proof, private image
-  storage, image validation/EXIF stripping, malware scanner integration, and
-  vague public found listings.
-- Weighted explainable matching, claim verification with attempt lockout,
-  encrypted chat, one-time handover codes, ratings, moderation, audit logging,
-  data export/deletion, and retention jobs.
+  tokens, active session list/revocation, login audit history, account
+  deactivation/reactivation, and cookie-based CSRF checks.
+- India-wide location hierarchy (36 LGD states/UTs and 763 districts, plus
+  manual entry and 18 location categories).
+- Strict report privacy: public lost and found catalogues are disabled (`403`);
+  reports are visible only to submitters, authorised jurisdiction police, and
+  assigned reviewers. Verified guest found reports feed into matching privately.
+- Lost/found reports with edit/withdraw/add-info, AES-256-GCM encrypted private
+  proof, private image storage, image validation/EXIF stripping, and malware
+  scanner integration.
+- Weighted explainable matching (owner-only leads), claim verification with
+  attempt lockout, encrypted chat, SafeCustody transfers, PoliceLink routing
+  with webhook delivery & unserved manual queue, one-time handover codes,
+  ratings, moderation, audit logging, data export/deletion, and retention jobs.
 - Role checks, rate limits, CAPTCHA adapter, security headers, OpenAPI docs,
   and a PWA manifest.
 

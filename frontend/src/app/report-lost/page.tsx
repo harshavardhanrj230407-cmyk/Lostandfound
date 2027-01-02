@@ -5,6 +5,7 @@ import Link from "next/link";
 import { apiRequest, ApiError, CampusLocationItem, CategoryItem } from "@/lib/api";
 import { ErrorBanner, PageHeader, SuccessBanner } from "@/components/ui";
 import { CaptchaWidget } from "@/components/CaptchaWidget";
+import { IndiaLocationSelector, IndiaLocationValue } from "@/components/IndiaLocationSelector";
 
 export default function ReportLostPage() {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
@@ -16,6 +17,14 @@ export default function ReportLostPage() {
   const [color, setColor] = useState("");
   const [marks, setMarks] = useState("");
   const [locationId, setLocationId] = useState("ksit-library");
+  const [indiaLoc, setIndiaLoc] = useState<IndiaLocationValue>({
+    state: "Karnataka",
+    district: "Bengaluru Urban",
+    cityTown: "Bengaluru",
+    locality: "Jayanagar",
+    landmark: "",
+    locationCategory: "other",
+  });
   const [lostAt, setLostAt] = useState(() => new Date().toISOString().slice(0, 16));
   const [bagContents, setBagContents] = useState("");
   const [serialLast4, setSerialLast4] = useState("");
@@ -64,7 +73,12 @@ export default function ReportLostPage() {
             lost_at: new Date(lostAt).toISOString(),
             latitude: loc?.latitude ?? 12.9052,
             longitude: loc?.longitude ?? 77.5621,
-            approx_area_name: loc?.name ?? "Library",
+            approx_area_name: indiaLoc.locality.trim() || loc?.name || "Bengaluru",
+            state: indiaLoc.state,
+            district: indiaLoc.district.trim() || undefined,
+            city_town: indiaLoc.cityTown.trim() || "Bengaluru",
+            landmark: indiaLoc.landmark.trim() || undefined,
+            location_category: indiaLoc.locationCategory,
             campus_location_id: loc?.id,
             private_proof: {
               bag_contents: bagContents.trim() || undefined,
@@ -172,6 +186,8 @@ export default function ReportLostPage() {
             </select>
           </div>
         </div>
+
+        <IndiaLocationSelector value={indiaLoc} onChange={setIndiaLoc} />
 
         <div>
           <label htmlFor="lost-title" className="label">

@@ -268,13 +268,16 @@ def confirm_custody(
     request: Request,
     actor: Actor = Depends(require_csrf),
 ) -> dict:
-    """Only authorised venue/police/admin accounts can officially confirm custody."""
-    if actor.role not in {"venue", "police", "admin"}:
+    """Only authorised venue/police/custody_officer/admin accounts can officially confirm custody."""
+    if actor.role not in {"venue", "police", "custody_officer", "admin", "superadmin"}:
         raise HTTPException(
             status_code=403,
-            detail="Only authorised venue, police, or admin accounts can confirm custody.",
+            detail="Only authorised venue, police, custody officer, or admin accounts can confirm custody.",
         )
-    if actor.role in {"police", "admin"} and not actor.mfa_verified:
+    if (
+        actor.role in {"police", "custody_officer", "admin", "superadmin"}
+        and not actor.mfa_verified
+    ):
         raise HTTPException(
             status_code=403, detail="MFA verification is required to confirm custody."
         )
@@ -365,3 +368,115 @@ def confirm_custody(
     )
     updated = container.db.fetchone("SELECT * FROM custody_records WHERE id = ?", (custody_id,))
     return _serialize_record(updated or {})
+
+
+class CustodyTransferRequest(BaseModel):
+    to_centre_id: str = Field(..., min_length=2, max_length=120)
+    transfer_note: str = Field(default="", max_length=300)
+
+
+@router.post(
+    "/deposits/{custody_id}/transfer",
+    status_code=201,
+    dependencies=[Depends(enforce_rate_limit("custody.transfer", 20, 60))],
+)
+def initiate_custody_transfer(
+    custody_id: str,
+    payload: CustodyTransferRequest,
+    request: Request,
+    actor: Actor = Depends(require_csrf),
+) -> dict:
+    if actor.role not in {"venue", "police", "custody_officer", "admin", "superadmin"}:
+        raise HTTPException(
+            status_code=403, detail="Insufficient permissions for custody transfer."
+        )
+    if (
+        actor.role in {"police", "custody_officer", "admin", "superadmin"}
+        and not actor.mfa_verified
+    ):
+        raise HTTPException(status_code=403, detail="MFA verification required.")
+    container = get_container(request)
+    row = container.db.fetchone("SELECT * FROM custody_records WHERE id = ?", (custody_id,))
+    if not row:
+        raise HTTPException(status_code=404, detail="Custody record not found.")
+    transfer_id = str(uuid.uuid4())
+    now_iso = utcnow().isoformat()
+    container.db.execute(
+        """
+        INSERT INTO custody_transfers (
+            id, custody_id, from_centre_id, to_centre_id, initiated_by, transfer_note, status, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
+        """,
+        (
+            transfer_id,
+            custody_id,
+            row.get("collection_centre_id") or row["centre_name"],
+            payload.to_centre_id.strip(),
+            actor.user_id,
+            payload.transfer_note.strip(),
+            now_iso,
+        ),
+    )
+    container.audit.log(
+        action="custody.transfer.initiated",
+        resource_type="custody_transfer",
+        resource_id=transfer_id,
+        actor_user_id=actor.user_id,
+        actor_role=actor.role,
+        ip_address=get_client_ip(request),
+        metadata={"custody_id": custody_id, "to_centre_id": payload.to_centre_id.strip()},
+    )
+    return {"id": transfer_id, "custody_id": custody_id, "status": "pending"}
+
+
+@router.post(
+    "/transfers/{transfer_id}/acknowledge",
+    dependencies=[Depends(enforce_rate_limit("custody.transfer_ack", 20, 60))],
+)
+def acknowledge_custody_transfer(
+    transfer_id: str,
+    request: Request,
+    actor: Actor = Depends(require_csrf),
+) -> dict:
+    if actor.role not in {"venue", "police", "custody_officer", "admin", "superadmin"}:
+        raise HTTPException(status_code=403, detail="Insufficient permissions.")
+    if (
+        actor.role in {"police", "custody_officer", "admin", "superadmin"}
+        and not actor.mfa_verified
+    ):
+        raise HTTPException(status_code=403, detail="MFA verification required.")
+    container = get_container(request)
+    tr = container.db.fetchone("SELECT * FROM custody_transfers WHERE id = ?", (transfer_id,))
+    if not tr:
+        raise HTTPException(status_code=404, detail="Custody transfer not found.")
+    now_iso = utcnow().isoformat()
+    with container.db.transaction() as tx:
+        tx.execute(
+            """
+            UPDATE custody_transfers
+            SET status = 'acknowledged', acknowledged_by = ?, acknowledged_at = ?
+            WHERE id = ?
+            """,
+            (actor.user_id, now_iso, transfer_id),
+        )
+        tx.execute(
+            "UPDATE custody_records SET collection_centre_id = ?, updated_at = ? WHERE id = ?",
+            (tr["to_centre_id"], now_iso, tr["custody_id"]),
+        )
+        tx.execute(
+            """
+            INSERT INTO custody_events (
+                id, custody_id, from_status, to_status, actor_user_id, actor_role,
+                event_type, note, created_at
+            ) VALUES (?, ?, 'acknowledged', 'acknowledged', ?, ?, 'transfer_acknowledged', ?, ?)
+            """,
+            (
+                str(uuid.uuid4()),
+                tr["custody_id"],
+                actor.user_id,
+                actor.role,
+                f"Transferred to {tr['to_centre_id']}",
+                now_iso,
+            ),
+        )
+    return {"id": transfer_id, "status": "acknowledged", "to_centre_id": tr["to_centre_id"]}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { apiRequest, ApiError, CampusLocationItem, CategoryItem } from "@/lib/api";
 import { ErrorBanner, PageHeader, SuccessBanner } from "@/components/ui";
 import { CaptchaWidget } from "@/components/CaptchaWidget";
+import { IndiaLocationSelector, IndiaLocationValue } from "@/components/IndiaLocationSelector";
 
 export default function ReportFoundPage() {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
@@ -15,6 +16,14 @@ export default function ReportFoundPage() {
   const [color, setColor] = useState("");
   const [marks, setMarks] = useState("");
   const [locationId, setLocationId] = useState("ksit-library");
+  const [indiaLoc, setIndiaLoc] = useState<IndiaLocationValue>({
+    state: "Karnataka",
+    district: "Bengaluru Urban",
+    cityTown: "Bengaluru",
+    locality: "Jayanagar",
+    landmark: "",
+    locationCategory: "other",
+  });
   const [heldAtType, setHeldAtType] = useState("security_desk");
   const [heldAtDetails, setHeldAtDetails] = useState("");
   const [inspectionNotes, setInspectionNotes] = useState("");
@@ -59,7 +68,12 @@ export default function ReportFoundPage() {
           found_at: new Date(foundAt).toISOString(),
           latitude: loc?.latitude ?? 12.9052,
           longitude: loc?.longitude ?? 77.5621,
-          approx_area_name: loc?.name ?? "Library",
+          approx_area_name: indiaLoc.locality.trim() || loc?.name || "Bengaluru",
+          state: indiaLoc.state,
+          district: indiaLoc.district.trim() || undefined,
+          city_town: indiaLoc.cityTown.trim() || "Bengaluru",
+          landmark: indiaLoc.landmark.trim() || undefined,
+          location_category: indiaLoc.locationCategory,
           campus_location_id: loc?.id,
           held_at_type: heldAtType,
           held_at_details: heldAtDetails.trim() || undefined,
@@ -167,6 +181,8 @@ export default function ReportFoundPage() {
           />
         </div>
 
+        <IndiaLocationSelector value={indiaLoc} onChange={setIndiaLoc} />
+
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
             <label htmlFor="found-brand" className="label">
@@ -205,7 +221,7 @@ export default function ReportFoundPage() {
               value={heldAtType}
               onChange={(e) => setHeldAtType(e.target.value)}
             >
-              <option value="security_desk">Campus Security Desk</option>
+              <option value="security_desk">Security Desk / Reception</option>
               <option value="finder">Finder</option>
               <option value="dropoff_partner">Drop-off Partner</option>
               <option value="police_station">Police Station</option>
