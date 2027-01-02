@@ -30,8 +30,26 @@ from typing import Any
 from app.core.container import AppContainer
 from app.core.email import EmailDeliveryError
 from app.core.security import utcnow
+from app.services.attribute_verifier import (
+    ContradictionDetector,
+    StructuredAttributeVerifier,
+    VerificationAnalysis,
+)
 from app.services.embeddings import cosine_similarity, normalize_tokens
 from app.services.matchmind import load_active_model
+from app.services.matchmind_decision import (
+    PROVISIONAL_SCORE_DISCLAIMER,
+    MatchDecision,
+    MatchMindDecisionEngine,
+)
+from app.services.matchmind_validator import MatchMindEvidenceValidator, ValidationResult
+from app.services.multimodal_verifier import MultimodalAnalysis, MultimodalVerifier
+from app.services.rag_retrieval import (
+    CandidateRetriever,
+    EvidenceContext,
+    EvidenceContextBuilder,
+    RetrievalConfig,
+)
 
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -105,6 +123,14 @@ class MatchScoreBreakdown:
     distance_km: float
     explanation: list[str]
     strength_label: str = "Possible"
+    decision_state: str = "possible_candidate"
+    validation_passed: bool = True
+    validation_errors: tuple[str, ...] = ()
+    evidence_context: EvidenceContext | None = None
+    verification_analysis: VerificationAnalysis | None = None
+    multimodal_analysis: MultimodalAnalysis | None = None
+    decision: MatchDecision | None = None
+    validation: ValidationResult | None = None
 
 
 class MatchingEngine:
@@ -219,6 +245,29 @@ class MatchingEngine:
                 + cfg.weight_attributes * score_attributes
             ) / max(active_weight, 1e-6)
 
+        # Stages 2-7: RAG Evidence Retrieval -> Structured Verification -> Contradictions
+        # -> Multimodal -> Decision -> Evidence Validator
+        multimodal = MultimodalVerifier.analyze(lost, found)
+        ctx = EvidenceContextBuilder.build(lost, found, image_analysis=multimodal.to_dict())
+        comparisons = StructuredAttributeVerifier.verify(lost, found, ctx)
+        analysis = ContradictionDetector.detect(
+            comparisons, image_category_conflict=multimodal.visual_contradiction
+        )
+        decision = MatchMindDecisionEngine.decide(
+            score_total=min(1.0, total),
+            score_text=score_text,
+            score_location=score_location,
+            score_time=score_time,
+            analysis=analysis,
+            multimodal=multimodal,
+            lost=lost,
+            found=found,
+        )
+        validation = MatchMindEvidenceValidator.validate(
+            ctx=ctx, analysis=analysis, decision=decision
+        )
+        final_decision_state = validation.adjusted_decision_state or decision.decision_state
+
         # Build human-readable, privacy-safe explainable breakdown
         reasons = [f"matched on: category ({lost['category']})"]
         if color_match is not None and color_match >= 0.75:
@@ -234,8 +283,10 @@ class MatchingEngine:
             reasons.append(f"description similarity ({round(score_text * 100)}%)")
         if has_both_images and score_image >= 0.65:
             reasons.append(f"visual photo similarity ({round(score_image * 100)}%)")
+        for c in analysis.contradictions:
+            reasons.append(f"contradiction [{c.severity}]: {c.attribute}")
 
-        rounded_total = round(min(1.0, total), 4)
+        rounded_total = round(min(1.0, decision.provisional_score), 4)
         return MatchScoreBreakdown(
             score_total=rounded_total,
             score_text=round(score_text, 4),
@@ -245,7 +296,15 @@ class MatchingEngine:
             score_attributes=round(score_attributes, 4),
             distance_km=round(distance_km, 3),
             explanation=reasons,
-            strength_label=classify_strength(rounded_total),
+            strength_label=decision.strength_label,
+            decision_state=final_decision_state,
+            validation_passed=validation.passed,
+            validation_errors=validation.errors,
+            evidence_context=ctx,
+            verification_analysis=analysis,
+            multimodal_analysis=multimodal,
+            decision=decision,
+            validation=validation,
         )
 
     def run_for_report(self, report_type: str, report_id: str) -> int:
@@ -260,15 +319,10 @@ class MatchingEngine:
             )
             if not lost:
                 return 0
-            candidates = self._c.db.fetchall(
-                """
-                SELECT * FROM found_reports
-                WHERE category = ? AND status IN (?, ?, ?) AND merged_into_id IS NULL
-                """,
-                (lost["category"], *active_statuses),
-            )
-            for found_report in candidates:
-                if self._evaluate_and_persist(lost, found_report):
+            retriever = CandidateRetriever(self._c, RetrievalConfig())
+            hits = retriever.retrieve_found_candidates(lost, actor_role="system_matcher")
+            for hit in hits:
+                if self._evaluate_and_persist(lost, hit.report):
                     created_or_updated += 1
         elif report_type == "found":
             found = self._c.db.fetchone(
@@ -306,7 +360,18 @@ class MatchingEngine:
     def _evaluate_and_persist(self, lost: dict[str, Any], found: dict[str, Any]) -> bool:
         breakdown = self.score_pair(lost, found)
         min_thresh = threshold_for_category(lost["category"], self._c.settings.match_threshold)
-        if breakdown is None or breakdown.score_total < min_thresh:
+        if breakdown is None:
+            return False
+        if breakdown.decision_state in {
+            "rejected_candidate",
+            "low_compatibility",
+            "insufficient_evidence",
+        }:
+            return False
+        if (
+            breakdown.decision_state != "human_review_required"
+            and breakdown.score_total < min_thresh
+        ):
             return False
 
         now_iso = utcnow().isoformat()
@@ -348,13 +413,28 @@ class MatchingEngine:
             return True
 
         match_id = str(uuid.uuid4())
+        initial_match_status = (
+            "pending" if breakdown.decision_state == "human_review_required" else "notified"
+        )
+        cfg = self._c.settings
+        scoring_cfg = {
+            "weight_text": cfg.weight_text,
+            "weight_image": cfg.weight_image,
+            "weight_location": cfg.weight_location,
+            "weight_time": cfg.weight_time,
+            "weight_attributes": cfg.weight_attributes,
+            "match_threshold": cfg.match_threshold,
+        }
         self._c.db.execute(
             """
             INSERT INTO matches (
                 id, lost_report_id, found_report_id, score_total, score_text, score_image,
                 score_location, score_time, score_attributes, distance_km, explanation,
-                strength_label, review_state, status, model_version, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'notified', ?, ?, ?)
+                strength_label, review_state, status, model_version, decision_state,
+                embedding_model_id, llm_provider, prompt_version, retrieval_config_json,
+                scoring_config_json, validation_passed, validation_errors_json,
+                is_provisional_score, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, 'rag-compare-v1', ?, ?, ?, ?, TRUE, ?, ?)
             """,
             (
                 match_id,
@@ -369,8 +449,50 @@ class MatchingEngine:
                 breakdown.distance_km,
                 json.dumps(breakdown.explanation),
                 breakdown.strength_label,
+                initial_match_status,
                 self.model_version,
+                breakdown.decision_state,
+                f"{cfg.embedding_backend}-384d",
+                cfg.llm_provider,
+                json.dumps({"top_k": 20, "min_vector_similarity": 0.05}),
+                json.dumps(scoring_cfg),
+                breakdown.validation_passed,
+                json.dumps(list(breakdown.validation_errors)),
                 now_iso,
+                now_iso,
+            ),
+        )
+        self._c.db.execute(
+            """
+            INSERT INTO match_evidence_records (
+                id, match_id, lost_report_id, found_report_id, evidence_context_json,
+                attribute_comparisons_json, contradictions_json, multimodal_analysis_json,
+                validation_result_json, engine_version, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                str(uuid.uuid4()),
+                match_id,
+                lost["id"],
+                found["id"],
+                json.dumps(
+                    breakdown.evidence_context.to_dict() if breakdown.evidence_context else {}
+                ),
+                json.dumps(
+                    [c.to_dict() for c in breakdown.verification_analysis.comparisons]
+                    if breakdown.verification_analysis
+                    else []
+                ),
+                json.dumps(
+                    [c.to_dict() for c in breakdown.verification_analysis.contradictions]
+                    if breakdown.verification_analysis
+                    else []
+                ),
+                json.dumps(
+                    breakdown.multimodal_analysis.to_dict() if breakdown.multimodal_analysis else {}
+                ),
+                json.dumps(breakdown.validation.to_dict() if breakdown.validation else {}),
+                self.model_version,
                 now_iso,
             ),
         )
@@ -480,6 +602,10 @@ class MatchingEngine:
                     else r["explanation"],
                     "strength_label": r.get("strength_label")
                     or classify_strength(float(r["score_total"])),
+                    "decision_state": r.get("decision_state") or "possible_candidate",
+                    "is_provisional_score": bool(r.get("is_provisional_score", True)),
+                    "provisional_disclaimer": PROVISIONAL_SCORE_DISCLAIMER,
+                    "validation_passed": bool(r.get("validation_passed", True)),
                     "review_state": r.get("review_state") or "pending",
                     "model_version": r.get("model_version") or self.model_version,
                     "status": r["status"],

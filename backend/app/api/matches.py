@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -15,8 +17,9 @@ from app.api.dependencies import (
     require_csrf,
     require_roles,
 )
-from app.core.security import utcnow
+from app.core.security import is_valid_uuid, utcnow
 from app.services.matching import MatchingEngine
+from app.services.matchmind_decision import PROVISIONAL_SCORE_DISCLAIMER
 
 router = APIRouter(prefix="/api/v1", tags=["matching"])
 
@@ -37,6 +40,175 @@ class NotificationPreferencesRequest(BaseModel):
 def list_my_matches(request: Request, actor: Actor = Depends(get_current_user)) -> dict:
     engine = MatchingEngine(get_container(request))
     return {"matches": engine.list_matches_for_user(actor.user_id)}
+
+
+@router.get(
+    "/matches/{match_id}/evidence",
+    dependencies=[Depends(enforce_rate_limit("matches.evidence", 60, 60))],
+)
+def get_match_evidence(
+    match_id: str,
+    request: Request,
+    actor: Actor = Depends(get_current_user),
+) -> dict:
+    """Return privacy-safe, provenance-tagged RAG evidence & contradictions for a match."""
+    if not is_valid_uuid(match_id):
+        raise HTTPException(status_code=404, detail="Match not found.")
+    db = get_container(request).db
+    row = db.fetchone(
+        """
+        SELECT m.*, l.user_id AS owner_id
+        FROM matches m
+        JOIN lost_reports l ON l.id = m.lost_report_id
+        WHERE m.id = ?
+        """,
+        (match_id,),
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Match not found.")
+    if row["owner_id"] != actor.user_id and actor.role not in {"moderator", "admin", "superadmin"}:
+        raise HTTPException(
+            status_code=403, detail="Forbidden: cannot access another user's match."
+        )
+
+    ev = db.fetchone(
+        """
+        SELECT attribute_comparisons_json, contradictions_json, multimodal_analysis_json,
+               validation_result_json, engine_version, created_at
+        FROM match_evidence_records
+        WHERE match_id = ?
+        ORDER BY created_at DESC
+        LIMIT 1
+        """,
+        (match_id,),
+    )
+
+    def _parse(val: object, default: object) -> object:
+        if isinstance(val, str):
+            try:
+                return json.loads(val)
+            except ValueError:
+                return default
+        return val if val is not None else default
+
+    return {
+        "match_id": match_id,
+        "decision_state": row.get("decision_state") or "possible_candidate",
+        "provisional_score": float(row["score_total"]),
+        "is_provisional_score": bool(row.get("is_provisional_score", True)),
+        "provisional_disclaimer": PROVISIONAL_SCORE_DISCLAIMER,
+        "validation_passed": bool(row.get("validation_passed", True)),
+        "model_version": row.get("model_version"),
+        "embedding_model_id": row.get("embedding_model_id"),
+        "llm_provider": row.get("llm_provider"),
+        "prompt_version": row.get("prompt_version"),
+        "attribute_comparisons": _parse(ev.get("attribute_comparisons_json") if ev else None, []),
+        "contradictions": _parse(ev.get("contradictions_json") if ev else None, []),
+        "multimodal_analysis": _parse(ev.get("multimodal_analysis_json") if ev else None, {}),
+        "validation_result": _parse(ev.get("validation_result_json") if ev else None, {}),
+    }
+
+
+@router.get(
+    "/admin/matches/review-queue",
+    dependencies=[Depends(enforce_rate_limit("admin.matches.queue", 60, 60))],
+)
+def list_matches_review_queue(
+    request: Request,
+    actor: Actor = Depends(require_roles("moderator", "admin", "superadmin")),
+) -> dict:
+    db = get_container(request).db
+    rows = db.fetchall(
+        """
+        SELECT m.id, m.lost_report_id, m.found_report_id, m.score_total, m.decision_state,
+               m.validation_passed, m.review_state, m.created_at
+        FROM matches m
+        WHERE m.decision_state = 'human_review_required'
+           OR m.validation_passed = FALSE
+        ORDER BY m.created_at DESC
+        LIMIT 50
+        """
+    )
+    return {"matches": rows}
+
+
+class HumanMatchReviewRequest(BaseModel):
+    decision: Literal["confirmed", "dismissed", "wrong", "needs_info"]
+    trigger_reason: str = Field(default="manual_review", min_length=2, max_length=120)
+    note: str = Field(default="", max_length=400)
+
+
+@router.post(
+    "/admin/matches/{match_id}/human-review",
+    dependencies=[Depends(enforce_rate_limit("admin.matches.review", 30, 60))],
+)
+def submit_human_match_review(
+    match_id: str,
+    payload: HumanMatchReviewRequest,
+    request: Request,
+    actor: Actor = Depends(require_roles("moderator", "admin", "superadmin")),
+) -> dict:
+    if not is_valid_uuid(match_id):
+        raise HTTPException(status_code=404, detail="Match not found.")
+    container = get_container(request)
+    row = container.db.fetchone("SELECT id FROM matches WHERE id = ?", (match_id,))
+    if not row:
+        raise HTTPException(status_code=404, detail="Match not found.")
+    now_iso = utcnow().isoformat()
+    rev_id = str(uuid.uuid4())
+    new_state = (
+        "possible_candidate"
+        if payload.decision == "confirmed"
+        else (
+            "rejected_candidate"
+            if payload.decision in {"dismissed", "wrong"}
+            else "human_review_required"
+        )
+    )
+    container.db.execute(
+        """
+        INSERT INTO match_human_reviews (
+            id, match_id, reviewer_user_id, reviewer_role, trigger_reason, decision, note, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            rev_id,
+            match_id,
+            actor.user_id,
+            actor.role,
+            payload.trigger_reason.strip(),
+            payload.decision,
+            payload.note.strip(),
+            now_iso,
+        ),
+    )
+    container.db.execute(
+        """
+        UPDATE matches
+        SET decision_state = ?, review_state = ?, reviewed_by = ?, reviewed_at = ?, review_note = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (
+            new_state,
+            "confirmed"
+            if payload.decision == "confirmed"
+            else ("dismissed" if payload.decision == "dismissed" else "pending"),
+            actor.user_id,
+            now_iso,
+            payload.note.strip(),
+            now_iso,
+            match_id,
+        ),
+    )
+    container.audit.log(
+        action="matching.human_review.recorded",
+        resource_type="match",
+        resource_id=match_id,
+        actor_user_id=actor.user_id,
+        actor_role=actor.role,
+        metadata={"decision": payload.decision, "new_decision_state": new_state},
+    )
+    return {"review_id": rev_id, "match_id": match_id, "decision_state": new_state}
 
 
 @router.post(
