@@ -348,7 +348,9 @@ def test_postgres_rls_non_owner_role(app_ctx) -> None:
             """
         )
         tx.execute("GRANT SELECT, INSERT ON audit_logs TO findit_nonowner_test")
-        tx.execute("GRANT SELECT ON private_proofs TO findit_nonowner_test")
+        tx.execute(
+            "GRANT SELECT ON lost_reports, private_proofs, chat_threads, chat_messages, custody_records TO findit_nonowner_test"
+        )
         tx.execute("SET LOCAL ROLE findit_nonowner_test")
         tx.execute("SELECT set_config('app.current_user_role', 'user', TRUE)")
         tx.execute(
