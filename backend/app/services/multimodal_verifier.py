@@ -65,7 +65,7 @@ class MultimodalVerifier:
                 image_text_consistent=True,
             )
 
-        if not (has_l and has_f):
+        if l_vec is None or f_vec is None:
             return MultimodalAnalysis(
                 has_lost_image=has_l,
                 has_found_image=has_f,
@@ -74,8 +74,6 @@ class MultimodalVerifier:
                 uncertainty_reason="Only one report has an uploaded image; visual comparison uncertain.",
                 image_text_consistent=True,
             )
-
-        assert l_vec is not None and f_vec is not None
         sim = max(0.0, min(1.0, cosine_similarity(l_vec, f_vec)))
         visual_conflict = sim < cls.VISUAL_CONTRADICTION_CUTOFF
         return MultimodalAnalysis(

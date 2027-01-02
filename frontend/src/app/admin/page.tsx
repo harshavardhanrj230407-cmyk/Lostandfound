@@ -4,7 +4,18 @@ import { useCallback, useEffect, useState } from "react";
 import { apiRequest, ApiError, CampusLocationItem, CategoryItem, formatDate } from "@/lib/api";
 import { EmptyState, ErrorBanner, LoadingState, PageHeader, StatusBadge, SuccessBanner } from "@/components/ui";
 
-type Tab = "review" | "claims" | "catalog" | "flags" | "audit" | "analytics";
+type Tab = "review" | "claims" | "matchmind" | "catalog" | "flags" | "audit" | "analytics";
+
+interface MatchReviewItem {
+  id: string;
+  lost_report_id: string;
+  found_report_id: string;
+  score_total: number;
+  decision_state: string;
+  validation_passed: boolean;
+  review_state: string;
+  created_at: string;
+}
 
 interface PendingReport {
   id: string;
@@ -71,6 +82,7 @@ export default function AdminPage() {
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
   const [chainValid, setChainValid] = useState(true);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
+  const [matchQueue, setMatchQueue] = useState<MatchReviewItem[]>([]);
 
   const [reasonDrafts, setReasonDrafts] = useState<Record<string, string>>({});
   const [newCatId, setNewCatId] = useState("");
@@ -83,7 +95,7 @@ export default function AdminPage() {
     setError(null);
     setDenied(false);
     try {
-      const [pend, cl, cats, locs, mod, aud, ana] = await Promise.all([
+      const [pend, cl, cats, locs, mod, aud, ana, mmq] = await Promise.all([
         apiRequest<{ lost_reports: PendingReport[]; found_reports: PendingReport[] }>(
           "/api/v1/admin/reports/pending",
         ),
@@ -93,6 +105,7 @@ export default function AdminPage() {
         apiRequest<{ flags: FlagItem[] }>("/api/v1/admin/moderation"),
         apiRequest<{ chain_valid: boolean; logs: AuditEntry[] }>("/api/v1/admin/audit-logs?limit=50"),
         apiRequest<Analytics>("/api/v1/admin/analytics"),
+        apiRequest<{ matches: MatchReviewItem[] }>("/api/v1/admin/matches/review-queue"),
       ]);
       setPendingLost(pend.lost_reports);
       setPendingFound(pend.found_reports);
@@ -103,6 +116,7 @@ export default function AdminPage() {
       setAuditLogs(aud.logs);
       setChainValid(aud.chain_valid);
       setAnalytics(ana);
+      setMatchQueue(mmq.matches);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         setDenied(true);
@@ -249,18 +263,38 @@ export default function AdminPage() {
   const tabs: { id: Tab; label: string }[] = [
     { id: "review", label: `Review Queue (${pendingLost.length + pendingFound.length})` },
     { id: "claims", label: `Claims (${claims.length})` },
+    { id: "matchmind", label: `MatchMind Review (${matchQueue.length})` },
     { id: "catalog", label: "Categories & Locations" },
     { id: "flags", label: `Spam/Flags (${flags.length})` },
     { id: "audit", label: "Audit Log" },
     { id: "analytics", label: "Analytics" },
   ];
 
+  async function decideMatchReview(matchId: string, decision: "confirmed" | "dismissed") {
+    setError(null);
+    setSuccess(null);
+    try {
+      await apiRequest(`/api/v1/admin/matches/${matchId}/human-review`, {
+        method: "POST",
+        body: JSON.stringify({
+          decision,
+          trigger_reason: "admin_human_review",
+          note: reasonDrafts[matchId] || `Admin marked ${decision}`,
+        }),
+      });
+      setSuccess(`Match ${matchId.slice(0, 8)} marked ${decision}.`);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not record match review.");
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="Administration"
-        title="Campus Admin Dashboard"
-        description="Review pending reports, decide claims, manage KSIT areas/categories, inspect audit logs, and monitor analytics."
+        title="Platform Admin Dashboard"
+        description="Review pending reports, decide claims, review MatchMind flagged pairs, manage categories, inspect audit logs, and monitor analytics."
       />
       {error ? <ErrorBanner message={error} /> : null}
       {success ? <SuccessBanner message={success} /> : null}
@@ -552,6 +586,48 @@ export default function AdminPage() {
               {Math.round(analytics.match_rate * 100)}%
             </p>
           </div>
+        </div>
+      ) : null}
+
+      {tab === "matchmind" ? (
+        <div className="space-y-3">
+          {matchQueue.length === 0 ? (
+            <EmptyState
+              title="No matches awaiting human review"
+              description="Matches with critical contradictions or validation failures appear here."
+            />
+          ) : (
+            matchQueue.map((m) => (
+              <article key={m.id} className="card space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-900">
+                    Match {m.id.slice(0, 8)} · Provisional rank {Math.round(m.score_total * 100)}%
+                  </span>
+                  <StatusBadge status={m.decision_state} />
+                </div>
+                <p className="text-xs text-slate-600">
+                  Validation passed: {m.validation_passed ? "Yes" : "No"} · Created:{" "}
+                  {formatDate(m.created_at)}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => decideMatchReview(m.id, "confirmed")}
+                  >
+                    Confirm for Lead
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => decideMatchReview(m.id, "dismissed")}
+                  >
+                    Dismiss Match
+                  </button>
+                </div>
+              </article>
+            ))
+          )}
         </div>
       ) : null}
     </div>
