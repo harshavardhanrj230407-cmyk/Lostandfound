@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -152,19 +153,23 @@ class ReportService:
         )
         text_vec = self._c.embeddings.embed_text(embed_source)
 
+        lost_ref = f"LST-{secrets.token_hex(4).upper()}"
+        city_val = (payload.city_town or "Bengaluru").strip()
         self._c.db.execute(
             """
             INSERT INTO lost_reports (
-                id, user_id, category, title, description, brand, color, size, distinguishing_marks,
-                lost_at, latitude, longitude, search_radius_km, approx_area_name, campus_location_id,
+                id, user_id, reference_code, category, title, description, brand, color, size, distinguishing_marks,
+                lost_at, latitude, longitude, search_radius_km, approx_area_name,
+                state, district, city, city_town, landmark, location_category, campus_location_id,
                 exact_address_ciphertext, exact_address_iv, exact_address_tag,
                 reward_amount, reward_currency, contact_preference, status, text_embedding,
                 created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 lost_id,
                 user_id,
+                lost_ref,
                 payload.category,
                 payload.title,
                 safe_desc,
@@ -177,6 +182,12 @@ class ReportService:
                 payload.longitude,
                 payload.search_radius_km,
                 payload.approx_area_name,
+                payload.state.strip(),
+                payload.district.strip() if payload.district else None,
+                city_val,
+                city_val,
+                payload.landmark.strip() if payload.landmark else None,
+                payload.location_category.strip(),
                 payload.campus_location_id,
                 exact_ct,
                 exact_iv,
@@ -315,19 +326,24 @@ class ReportService:
         )
         text_vec = self._c.embeddings.embed_text(embed_source)
 
+        found_ref = f"FND-{secrets.token_hex(4).upper()}"
+        city_val = (payload.city_town or "Bengaluru").strip()
         self._c.db.execute(
             """
             INSERT INTO found_reports (
-                id, user_id, category, public_summary, description, color, brand, distinguishing_marks,
-                found_at, latitude, longitude, approx_area_name, campus_location_id, held_at_type,
+                id, user_id, reference_code, category, public_summary, description, color, brand, distinguishing_marks,
+                found_at, latitude, longitude, approx_area_name,
+                state, district, city, city_town, landmark, location_category, item_condition,
+                campus_location_id, held_at_type,
                 held_at_details_ciphertext, held_at_details_iv, held_at_details_tag,
                 inspection_notes_ciphertext, inspection_notes_iv, inspection_notes_tag,
                 status, text_embedding, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 found_id,
                 user_id,
+                found_ref,
                 payload.category,
                 public_summary,
                 safe_desc,
@@ -338,6 +354,13 @@ class ReportService:
                 payload.latitude,
                 payload.longitude,
                 payload.approx_area_name,
+                payload.state.strip(),
+                payload.district.strip() if payload.district else None,
+                city_val,
+                city_val,
+                payload.landmark.strip() if payload.landmark else None,
+                payload.location_category.strip(),
+                payload.item_condition,
                 payload.campus_location_id,
                 payload.held_at_type,
                 held_ct,
@@ -672,7 +695,22 @@ class ReportService:
         row = self._c.db.fetchone("SELECT * FROM lost_reports WHERE id = ?", (report_id,))
         if not row:
             raise ReportError("Lost report not found.", status_code=404)
-        if row["user_id"] != actor_user_id and actor_role not in {"moderator", "admin"}:
+        authorized = row["user_id"] == actor_user_id or actor_role in {
+            "moderator",
+            "admin",
+            "superadmin",
+        }
+        if not authorized and actor_role == "police":
+            juris_row = self._c.db.fetchone(
+                """
+                SELECT pr.id FROM police_routings pr
+                JOIN police_officers po ON po.jurisdiction_id = pr.jurisdiction_id
+                WHERE pr.lost_report_id = ? AND po.user_id = ? AND po.is_active = TRUE
+                """,
+                (report_id, actor_user_id),
+            )
+            authorized = juris_row is not None
+        if not authorized:
             raise ReportError(
                 "Forbidden: cannot access another user's lost report.", status_code=403
             )
@@ -749,7 +787,11 @@ class ReportService:
         row = self._c.db.fetchone("SELECT * FROM found_reports WHERE id = ?", (report_id,))
         if not row:
             raise ReportError("Found report not found.", status_code=404)
-        if row["user_id"] != actor_user_id and actor_role not in {"moderator", "admin"}:
+        if row["user_id"] != actor_user_id and actor_role not in {
+            "moderator",
+            "admin",
+            "superadmin",
+        }:
             raise ReportError(
                 "Forbidden: cannot access another user's found report.", status_code=403
             )
@@ -1024,6 +1066,114 @@ class ReportService:
         )
         return {"id": report_id, "updated": True}
 
+    def withdraw_report(
+        self,
+        report_type: str,
+        report_id: str,
+        actor_user_id: str,
+        actor_role: str,
+        reason: str,
+        ip_address: str | None = None,
+    ) -> dict[str, Any]:
+        if report_type not in {"lost", "found"} or not is_valid_uuid(report_id):
+            raise ReportError("Report not found.", status_code=404)
+        table = "lost_reports" if report_type == "lost" else "found_reports"
+        row = self._c.db.fetchone(
+            f"SELECT id, user_id, status FROM {table} WHERE id = ?",  # nosec B608 - literal table name.
+            (report_id,),
+        )
+        if not row:
+            raise ReportError("Report not found.", status_code=404)
+        if row["user_id"] != actor_user_id and actor_role not in {
+            "admin",
+            "superadmin",
+            "moderator",
+        }:
+            raise ReportError("Forbidden: cannot withdraw another user's report.", status_code=403)
+        if row["status"] == "returned_closed":
+            raise ReportError("Closed reports cannot be withdrawn.", status_code=400)
+        now_iso = utcnow().isoformat()
+        self._c.db.execute(
+            f"""
+            UPDATE {table}
+            SET status = 'expired', withdrawn_at = ?, withdraw_reason = ?, closed_at = ?, updated_at = ?
+            WHERE id = ?
+            """,  # nosec B608 - literal table name.
+            (now_iso, reason.strip()[:300], now_iso, now_iso, report_id),
+        )
+        CampusService(self._c).record_status_history(
+            report_type=report_type,
+            report_id=report_id,
+            from_status=row["status"],
+            to_status="expired",
+            actor_user_id=actor_user_id,
+            actor_role=actor_role,
+            reason=f"Withdrawn: {reason.strip()[:200]}",
+        )
+        self._c.audit.log(
+            action=f"report.{report_type}.withdrawn",
+            resource_type=f"{report_type}_report",
+            resource_id=report_id,
+            actor_user_id=actor_user_id,
+            actor_role=actor_role,
+            ip_address=ip_address,
+            metadata={"reason": reason.strip()[:120]},
+        )
+        return {"id": report_id, "status": "expired", "withdrawn": True}
+
+    def add_report_info(
+        self,
+        report_type: str,
+        report_id: str,
+        actor_user_id: str,
+        actor_role: str,
+        additional_info: str,
+        ip_address: str | None = None,
+    ) -> dict[str, Any]:
+        if report_type not in {"lost", "found"} or not is_valid_uuid(report_id):
+            raise ReportError("Report not found.", status_code=404)
+        table = "lost_reports" if report_type == "lost" else "found_reports"
+        row = self._c.db.fetchone(
+            f"SELECT id, user_id, description, status FROM {table} WHERE id = ?",  # nosec B608 - literal table name.
+            (report_id,),
+        )
+        if not row:
+            raise ReportError("Report not found.", status_code=404)
+        if row["user_id"] != actor_user_id and actor_role not in {
+            "admin",
+            "superadmin",
+            "moderator",
+        }:
+            raise ReportError("Forbidden: cannot update another user's report.", status_code=403)
+        note = additional_info.strip()[:500]
+        if not note:
+            raise ReportError("Additional information cannot be empty.", status_code=400)
+        new_desc = f"{row['description']}\n[Update]: {note}"[:2000]
+        now_iso = utcnow().isoformat()
+        text_vec = self._c.embeddings.embed_text(new_desc)
+        self._c.db.execute(
+            f"UPDATE {table} SET description = ?, text_embedding = ?, updated_at = ? WHERE id = ?",  # nosec B608
+            (new_desc, json.dumps(text_vec), now_iso, report_id),
+        )
+        CampusService(self._c).record_status_history(
+            report_type=report_type,
+            report_id=report_id,
+            from_status=row["status"],
+            to_status=row["status"],
+            actor_user_id=actor_user_id,
+            actor_role=actor_role,
+            reason=f"Additional information added: {note[:160]}",
+        )
+        self._c.audit.log(
+            action=f"report.{report_type}.info_added",
+            resource_type=f"{report_type}_report",
+            resource_id=report_id,
+            actor_user_id=actor_user_id,
+            actor_role=actor_role,
+            ip_address=ip_address,
+        )
+        return {"id": report_id, "updated": True}
+
     def get_authorized_media(
         self,
         image_id: str,
@@ -1039,7 +1189,21 @@ class ReportService:
         if not img:
             raise ReportError("Image not found.", status_code=404)
 
-        authorized = img["uploader_id"] == actor_user_id or actor_role in {"moderator", "admin"}
+        authorized = img["uploader_id"] == actor_user_id or actor_role in {
+            "moderator",
+            "admin",
+            "superadmin",
+        }
+        if not authorized and actor_role == "police" and img["lost_report_id"]:
+            juris_row = self._c.db.fetchone(
+                """
+                SELECT pr.id FROM police_routings pr
+                JOIN police_officers po ON po.jurisdiction_id = pr.jurisdiction_id
+                WHERE pr.lost_report_id = ? AND po.user_id = ? AND po.is_active = TRUE
+                """,
+                (img["lost_report_id"], actor_user_id),
+            )
+            authorized = juris_row is not None
         if not authorized and img["found_report_id"]:
             # Only verified/handover claims allow the claimant to view found item photos
             claim = self._c.db.fetchone(

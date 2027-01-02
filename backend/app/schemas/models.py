@@ -121,9 +121,13 @@ class GuestFoundReportCreate(BaseModel):
     longitude: float = Field(..., ge=-180.0, le=180.0)
     approx_area_name: str = Field(..., min_length=2, max_length=120)
     landmark: str | None = Field(default=None, max_length=120)
+    district: str | None = Field(default=None, max_length=80)
     city: str = Field(default="Bengaluru", max_length=80)
+    city_town: str | None = Field(default=None, max_length=80)
     state: str = Field(default="Karnataka", max_length=80)
     country: str = Field(default="India", max_length=80)
+    location_category: str = Field(default="other", max_length=48)
+    item_condition: Literal["good", "damaged", "sealed", "partial", "unknown"] = "unknown"
     held_at_type: HeldAtType = "finder"
     held_at_details: str | None = Field(default=None, max_length=300)
     captcha_token: str = Field(..., min_length=1, max_length=2048)
@@ -179,6 +183,11 @@ class LostReportCreate(BaseModel):
     longitude: float = Field(..., ge=-180.0, le=180.0)
     search_radius_km: float = Field(default=10.0, gt=0.1, le=100.0)
     approx_area_name: str = Field(..., min_length=2, max_length=120)
+    state: str = Field(default="Karnataka", max_length=80)
+    district: str | None = Field(default=None, max_length=80)
+    city_town: str | None = Field(default=None, max_length=80)
+    landmark: str | None = Field(default=None, max_length=120)
+    location_category: str = Field(default="other", max_length=48)
     campus_location_id: str | None = Field(default=None, max_length=64)
     exact_address: str | None = Field(default=None, max_length=300)
     private_proof: PrivateProofDetails
@@ -220,6 +229,12 @@ class FoundReportCreate(BaseModel):
     latitude: float = Field(..., ge=-90.0, le=90.0)
     longitude: float = Field(..., ge=-180.0, le=180.0)
     approx_area_name: str = Field(..., min_length=2, max_length=120)
+    state: str = Field(default="Karnataka", max_length=80)
+    district: str | None = Field(default=None, max_length=80)
+    city_town: str | None = Field(default=None, max_length=80)
+    landmark: str | None = Field(default=None, max_length=120)
+    location_category: str = Field(default="other", max_length=48)
+    item_condition: Literal["good", "damaged", "sealed", "partial", "unknown"] = "unknown"
     campus_location_id: str | None = Field(default=None, max_length=64)
     held_at_type: HeldAtType
     held_at_details: str | None = Field(default=None, max_length=300)

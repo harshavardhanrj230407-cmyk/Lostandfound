@@ -16,6 +16,11 @@ from app.api.dependencies import (
     require_csrf,
     require_roles,
 )
+from app.services.india_locations import (
+    LOCATION_CATEGORIES,
+    list_india_districts,
+    list_india_states,
+)
 from app.services.venue_service import VenueError, VenueService
 
 router = APIRouter(prefix="/api/v1", tags=["public-platform-and-venues"])
@@ -83,6 +88,30 @@ def list_regions(request: Request) -> dict:
 
 
 @router.get(
+    "/locations/states",
+    dependencies=[Depends(enforce_rate_limit("platform.locations_states", 120, 60))],
+)
+def get_india_states() -> dict:
+    return list_india_states()
+
+
+@router.get(
+    "/locations/districts",
+    dependencies=[Depends(enforce_rate_limit("platform.locations_districts", 120, 60))],
+)
+def get_india_districts(state: str = Query(..., min_length=1, max_length=80)) -> dict:
+    return list_india_districts(state)
+
+
+@router.get(
+    "/locations/categories",
+    dependencies=[Depends(enforce_rate_limit("platform.locations_categories", 120, 60))],
+)
+def get_location_categories() -> dict:
+    return {"categories": LOCATION_CATEGORIES}
+
+
+@router.get(
     "/localities", dependencies=[Depends(enforce_rate_limit("platform.localities", 120, 60))]
 )
 def list_localities(
@@ -107,32 +136,13 @@ def search_nearby(
     date_to: str | None = Query(default=None, max_length=40),
     limit: int = Query(default=40, ge=1, le=100),
 ) -> dict:
-    if report_type.strip().lower() == "found":
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                "Found reports are private and cannot be browsed publicly. "
-                "Submit a lost report to receive privacy-safe match leads."
-            ),
-        )
-    svc = VenueService(get_container(request))
-    try:
-        items = svc.search_nearby(
-            report_type=report_type,
-            lat=lat,
-            lng=lng,
-            radius_km=radius_km,
-            category=category,
-            locality=locality,
-            landmark=landmark,
-            q=q,
-            date_from=date_from,
-            date_to=date_to,
-            limit=limit,
-        )
-        return {"items": items, "count": len(items)}
-    except VenueError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    raise HTTPException(
+        status_code=403,
+        detail=(
+            "Public report search is disabled for privacy. "
+            "Sign in and view My Reports & My Matches."
+        ),
+    )
 
 
 # ------------------------------------------------------------------

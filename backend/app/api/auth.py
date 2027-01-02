@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from app.api.dependencies import (
     Actor,
@@ -392,5 +392,92 @@ def update_language(
     svc = AuthService(get_container(request))
     try:
         return svc.set_preferred_language(actor.user_id, payload.preferred_language)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.post(
+    "/change-password",
+    dependencies=[Depends(enforce_rate_limit("auth.change_password", 10, 300))],
+)
+def change_password(
+    request: Request,
+    current_password: str = Query(..., min_length=1, max_length=128),
+    new_password: str = Query(..., min_length=10, max_length=128),
+    actor: Actor = Depends(require_csrf),
+) -> dict:
+    svc = AuthService(get_container(request))
+    try:
+        return svc.change_password(
+            user_id=actor.user_id,
+            current_password=current_password,
+            new_password=new_password,
+            ip_address=get_client_ip(request),
+        )
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.get(
+    "/sessions",
+    dependencies=[Depends(enforce_rate_limit("auth.sessions", 60, 60))],
+)
+def list_sessions(request: Request, actor: Actor = Depends(get_current_user)) -> dict:
+    return {"sessions": AuthService(get_container(request)).list_sessions(actor.user_id)}
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    dependencies=[Depends(enforce_rate_limit("auth.sessions_revoke", 30, 60))],
+)
+def revoke_session(session_id: str, request: Request, actor: Actor = Depends(require_csrf)) -> dict:
+    svc = AuthService(get_container(request))
+    try:
+        return svc.revoke_session(actor.user_id, session_id, get_client_ip(request))
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.get(
+    "/login-history",
+    dependencies=[Depends(enforce_rate_limit("auth.login_history", 60, 60))],
+)
+def get_login_history(request: Request, actor: Actor = Depends(get_current_user)) -> dict:
+    return {"events": AuthService(get_container(request)).list_login_history(actor.user_id)}
+
+
+@router.post(
+    "/deactivate",
+    dependencies=[Depends(enforce_rate_limit("auth.deactivate", 5, 300))],
+)
+def deactivate_account(
+    request: Request,
+    response: Response,
+    password: str = Query(..., min_length=1, max_length=128),
+    actor: Actor = Depends(require_csrf),
+) -> dict:
+    container = get_container(request)
+    try:
+        res = AuthService(container).deactivate_account(
+            actor.user_id, password, get_client_ip(request)
+        )
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    _clear_auth_cookies(response, domain=container.settings.cookie_domain)
+    return res
+
+
+@router.post(
+    "/reactivate",
+    dependencies=[Depends(enforce_rate_limit("auth.reactivate", 5, 300))],
+)
+def reactivate_account(
+    request: Request,
+    email: str = Query(..., min_length=5, max_length=254),
+    password: str = Query(..., min_length=1, max_length=128),
+) -> dict:
+    svc = AuthService(get_container(request))
+    try:
+        return svc.reactivate_account(email, password, get_client_ip(request))
     except AuthError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Building2, ShieldCheck } from "lucide-react";
 import { apiRequest, ApiError } from "@/lib/api";
+import { CaptchaWidget } from "@/components/CaptchaWidget";
 import { EmptyState, ErrorBanner, LoadingState, PageHeader, SuccessBanner } from "@/components/ui";
 
 interface PublicVenue {
@@ -52,6 +53,9 @@ export default function VenuesPage() {
   const [regRef, setRegRef] = useState("");
   const [hours, setHours] = useState("09:00 - 20:00");
   const [instructions, setInstructions] = useState("");
+  const [captchaToken, setCaptchaToken] = useState(
+    process.env.NEXT_PUBLIC_CAPTCHA_PROVIDER === "turnstile" ? "" : "dev-captcha-token",
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -99,7 +103,7 @@ export default function VenuesPage() {
           registration_ref: regRef.trim() || undefined,
           hours: hours.trim(),
           handover_instructions: instructions.trim(),
-          captcha_token: "dev-captcha-token",
+          captcha_token: captchaToken,
         }),
       });
       setSuccess(
@@ -280,6 +284,9 @@ export default function VenuesPage() {
                 onChange={(e) => setInstructions(e.target.value)}
                 placeholder="e.g. Visit Ground Floor Help Desk with your 6-digit handover code."
               />
+            </div>
+            <div className="sm:col-span-2">
+              <CaptchaWidget inputId="v-captcha" value={captchaToken} onChange={setCaptchaToken} />
             </div>
           </div>
           <button type="submit" disabled={submitting} className="btn-primary">

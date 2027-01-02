@@ -210,7 +210,6 @@ def test_guest_found_report_encrypted_and_private(app_ctx) -> None:
     assert ok.json()["verified"] is True
     assert ok.json()["status"] == "submitted"
 
-    # Rule 2: guest found report never appears in public lost search
+    # Rule 2: public lost catalogue is disabled for privacy (403)
     pub = client.get("/api/v1/reports/lost/public?q=brown")
-    assert pub.status_code == 200
-    assert ref not in pub.text
+    assert pub.status_code == 403

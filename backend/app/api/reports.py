@@ -70,7 +70,9 @@ def create_lost_report(
         lost_report_id=res["id"],
         lat=payload.latitude,
         lng=payload.longitude,
-        city="Bengaluru",
+        city=payload.city_town or "Bengaluru",
+        state=payload.state,
+        district=payload.district,
         actor_user_id=actor.user_id,
         actor_role=actor.role,
         ip_address=get_client_ip(request),
@@ -181,17 +183,13 @@ def list_public_lost(
     date_to: str | None = Query(default=None, max_length=40),
     limit: int = Query(default=30, ge=1, le=100),
 ) -> dict:
-    svc = ReportService(get_container(request))
-    return {
-        "items": svc.list_public_lost(
-            category=category,
-            q=q,
-            area=area,
-            date_from=date_from,
-            date_to=date_to,
-            limit=limit,
-        )
-    }
+    raise HTTPException(
+        status_code=403,
+        detail=(
+            "Public report catalogues are disabled for privacy. "
+            "Sign in and use My Reports & My Matches."
+        ),
+    )
 
 
 @router.get("/reports/mine", dependencies=[Depends(enforce_rate_limit("reports.mine", 60, 60))])
@@ -449,6 +447,86 @@ def verify_guest_found_report(payload: GuestFoundVerifyRequest, request: Request
         """,
         (now_iso, now_iso, row["id"]),
     )
+    # Promote verified guest found report into found_reports under a non-login system intake account
+    # so it feeds into the matching engine without exposing guest contact details.
+    guest_proxy = container.db.fetchone(
+        "SELECT id FROM users WHERE email = ?", ("guest-intake@findit.internal",)
+    )
+    if guest_proxy:
+        proxy_user_id = guest_proxy["id"]
+    else:
+        proxy_user_id = str(uuid.uuid4())
+        container.db.execute(
+            """
+            INSERT INTO users (
+                id, email, email_verified, password_hash, full_name, role,
+                is_active, status, created_at, updated_at
+            ) VALUES (?, ?, FALSE, ?, 'Guest Intake Service', 'user', FALSE, 'active', ?, ?)
+            """,
+            (
+                proxy_user_id,
+                "guest-intake@findit.internal",
+                container.passwords.hash_password(secrets.token_urlsafe(32)),
+                now_iso,
+                now_iso,
+            ),
+        )
+    promoted_found_id = str(uuid.uuid4())
+    embed_vec = container.embeddings.embed_text(
+        " ".join(
+            p
+            for p in [
+                row["category"],
+                row["description"],
+                row.get("brand") or "",
+                row.get("color") or "",
+                row["approx_area_name"],
+            ]
+            if p
+        )
+    )
+    import json as _json
+
+    container.db.execute(
+        """
+        INSERT INTO found_reports (
+            id, user_id, reference_code, category, public_summary, description, color, brand,
+            distinguishing_marks, found_at, latitude, longitude, approx_area_name,
+            state, district, city, city_town, landmark, location_category, item_condition,
+            held_at_type, status, text_embedding, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)
+        """,
+        (
+            promoted_found_id,
+            proxy_user_id,
+            ref,
+            row["category"],
+            f"Found {row['category']} near {row['approx_area_name']}",
+            row["description"],
+            row.get("color"),
+            row.get("brand"),
+            row.get("distinguishing_marks"),
+            row["found_at"],
+            row["latitude"],
+            row["longitude"],
+            row["approx_area_name"],
+            row.get("state") or "Karnataka",
+            row.get("district"),
+            row.get("city") or "Bengaluru",
+            row.get("city_town") or row.get("city") or "Bengaluru",
+            row.get("landmark"),
+            row.get("location_category") or "other",
+            row.get("item_condition") or "unknown",
+            row["held_at_type"],
+            _json.dumps(embed_vec),
+            now_iso,
+            now_iso,
+        ),
+    )
+    matches_found = 0
+    if hasattr(request.app.state, "on_report_changed"):
+        matches_found = request.app.state.on_report_changed("found", promoted_found_id)
+
     container.audit.log(
         action="report.guest_found.verified",
         resource_type="guest_found_report",
@@ -456,13 +534,68 @@ def verify_guest_found_report(payload: GuestFoundVerifyRequest, request: Request
         actor_user_id=None,
         actor_role="guest",
         ip_address=get_client_ip(request),
-        metadata={"reference_code": ref},
+        metadata={"reference_code": ref, "promoted_found_id": promoted_found_id},
     )
     return {
         "reference_code": ref,
         "verified": True,
         "status": "submitted",
+        "found_report_id": promoted_found_id,
+        "matches_found": matches_found,
         "message": (
             "Contact verified. Your found report is stored privately for authorised matching only."
         ),
     }
+
+
+@router.post(
+    "/reports/{report_type}/{report_id}/withdraw",
+    dependencies=[Depends(enforce_rate_limit("reports.withdraw", 20, 3600))],
+)
+def withdraw_report(
+    report_type: str,
+    report_id: str,
+    request: Request,
+    reason: str = Query(default="User withdrew report", min_length=3, max_length=300),
+    actor: Actor = Depends(require_csrf),
+) -> dict:
+    svc = ReportService(get_container(request))
+    try:
+        return svc.withdraw_report(
+            report_type=report_type,
+            report_id=report_id,
+            actor_user_id=actor.user_id,
+            actor_role=actor.role,
+            reason=reason,
+            ip_address=get_client_ip(request),
+        )
+    except ReportError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.post(
+    "/reports/{report_type}/{report_id}/add-info",
+    dependencies=[Depends(enforce_rate_limit("reports.add_info", 30, 3600))],
+)
+def add_report_info(
+    report_type: str,
+    report_id: str,
+    request: Request,
+    additional_info: str = Query(..., min_length=3, max_length=500),
+    actor: Actor = Depends(require_csrf),
+) -> dict:
+    svc = ReportService(get_container(request))
+    try:
+        res = svc.add_report_info(
+            report_type=report_type,
+            report_id=report_id,
+            actor_user_id=actor.user_id,
+            actor_role=actor.role,
+            additional_info=additional_info,
+            ip_address=get_client_ip(request),
+        )
+    except ReportError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    if hasattr(request.app.state, "on_report_changed"):
+        res["matches_found"] = request.app.state.on_report_changed(report_type, report_id)
+    return res

@@ -5,7 +5,7 @@ const steps = [
   {
     step: "01",
     title: "Report with Private Proof",
-    body: "Submit lost or found details with Bengaluru localities and landmarks. Ownership proof is AES-256-GCM encrypted and never shown publicly.",
+    body: "Submit lost or found details across any Indian state, district, locality, or landmark. Ownership proof is AES-256-GCM encrypted and never shown publicly.",
   },
   {
     step: "02",
@@ -24,31 +24,32 @@ export default function LandingPage() {
     <div className="space-y-8">
       <section className="rounded-2xl border border-emerald-200/70 bg-gradient-to-br from-emerald-50 via-white to-slate-50 p-6 sm:p-10">
         <p className="mb-2 text-xs font-extrabold uppercase tracking-widest text-emerald-700">
-          Public Lost &amp; Found · Launching in Bengaluru
+          India-Wide Lost Property Recovery Network
         </p>
         <h1 className="max-w-3xl text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
-          Find lost items across your city{" "}
+          Recover lost items across India{" "}
           <span className="text-emerald-700">safely and privately.</span>
         </h1>
         <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
-          FindIt connects the public, finders, and verified venues (stations, malls, colleges,
-          offices, and events) with encrypted ownership proof, explainable match leads, and
-          one-time handover codes.
+          FindIt connects citizens, verified custody centres, and PoliceLink routing across all
+          Indian states and union territories with encrypted ownership proof, explainable match
+          leads, and one-time handover codes.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
-          <Link href="/search" className="btn-primary gap-2">
-            <Search className="h-4 w-4" aria-hidden="true" />
-            Search items
+          <Link href="/login" className="btn-primary gap-2">
+            <Lock className="h-4 w-4" aria-hidden="true" />
+            Sign In
           </Link>
-          <Link href="/report-lost" className="btn-secondary gap-2">
-            Report lost item
+          <Link href="/register" className="btn-secondary gap-2">
+            Create Account
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
-          <Link href="/report-found" className="btn-secondary">
-            Report found item
+          <Link href="/report-found/guest" className="btn-secondary">
+            Guest Found Report
           </Link>
-          <Link href="/venues" className="btn-secondary">
-            Verified Venues
+          <Link href="/search" className="btn-secondary gap-2">
+            <Search className="h-4 w-4" aria-hidden="true" />
+            My Reports &amp; Matches
           </Link>
         </div>
       </section>

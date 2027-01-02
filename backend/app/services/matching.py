@@ -445,15 +445,15 @@ class MatchingEngine:
             FROM matches m
             JOIN lost_reports l ON l.id = m.lost_report_id
             JOIN found_reports f ON f.id = m.found_report_id
-            WHERE (l.user_id = ? OR f.user_id = ?)
+            WHERE l.user_id = ?
               AND m.status NOT IN ('rejected', 'manual_rejected')
             ORDER BY m.score_total DESC, m.created_at DESC
             """,
-            (user_id, user_id),
+            (user_id,),
         )
         out: list[dict[str, Any]] = []
         for r in rows:
-            role_in_match = "owner" if r["owner_id"] == user_id else "finder"
+            role_in_match = "owner"
             out.append(
                 {
                     "match_id": r["id"],

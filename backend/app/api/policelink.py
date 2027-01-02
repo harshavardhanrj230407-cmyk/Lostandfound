@@ -56,7 +56,7 @@ class UpdateRoutingStatusRequest(BaseModel):
 
 
 def _require_police_or_admin_mfa(actor: Actor = Depends(require_csrf)) -> Actor:
-    if actor.role not in {"police", "admin"}:
+    if actor.role not in {"police", "admin", "superadmin"}:
         raise HTTPException(status_code=403, detail="Insufficient permissions.")
     if not actor.mfa_verified:
         raise HTTPException(
@@ -228,6 +228,27 @@ def retry_routing(
     svc = PoliceLinkService(get_container(request))
     try:
         return svc.retry_delivery(
+            routing_id=routing_id,
+            actor_user_id=actor.user_id,
+            actor_role=actor.role,
+            ip_address=get_client_ip(request),
+        )
+    except PoliceLinkError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.post(
+    "/police/routings/{routing_id}/deliver",
+    dependencies=[Depends(enforce_rate_limit("policelink.deliver", 20, 60))],
+)
+def deliver_webhook_routing(
+    routing_id: str,
+    request: Request,
+    actor: Actor = Depends(_require_police_or_admin_mfa),
+) -> dict:
+    svc = PoliceLinkService(get_container(request))
+    try:
+        return svc.deliver_webhook_routing(
             routing_id=routing_id,
             actor_user_id=actor.user_id,
             actor_role=actor.role,
